@@ -898,11 +898,19 @@ extern "system" fn window_proc(
 }
 
 fn resumes_input_capture(message: u32, event: u32) -> bool {
-    (message == WM_POWERBROADCAST && event == PBT_APMRESUMEAUTOMATIC)
+    use windows::Win32::UI::WindowsAndMessaging::{
+        PBT_APMSUSPEND, WTS_CONSOLE_DISCONNECT, WTS_REMOTE_DISCONNECT, WTS_SESSION_LOCK,
+    };
+    (message == WM_POWERBROADCAST && matches!(event, PBT_APMRESUMEAUTOMATIC | PBT_APMSUSPEND))
         || (message == WM_WTSSESSION_CHANGE
             && matches!(
                 event,
-                WTS_SESSION_UNLOCK | WTS_CONSOLE_CONNECT | WTS_REMOTE_CONNECT
+                WTS_SESSION_UNLOCK
+                    | WTS_CONSOLE_CONNECT
+                    | WTS_REMOTE_CONNECT
+                    | WTS_SESSION_LOCK
+                    | WTS_CONSOLE_DISCONNECT
+                    | WTS_REMOTE_DISCONNECT
             ))
 }
 
@@ -911,7 +919,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_resume_unlock_and_reconnect_request_input_recovery() {
+    fn sleep_and_session_boundaries_request_input_recovery_for_all_keys() {
         assert!(resumes_input_capture(
             WM_POWERBROADCAST,
             PBT_APMRESUMEAUTOMATIC
@@ -920,10 +928,20 @@ mod tests {
             assert!(resumes_input_capture(WM_WTSSESSION_CHANGE, event));
         }
         assert!(!resumes_input_capture(WM_DISPLAYCHANGE, WTS_SESSION_UNLOCK));
-        assert!(!resumes_input_capture(
+        assert!(resumes_input_capture(
             WM_WTSSESSION_CHANGE,
             windows::Win32::UI::WindowsAndMessaging::WTS_SESSION_LOCK
         ));
+        assert!(resumes_input_capture(
+            WM_POWERBROADCAST,
+            windows::Win32::UI::WindowsAndMessaging::PBT_APMSUSPEND
+        ));
+        for event in [
+            windows::Win32::UI::WindowsAndMessaging::WTS_CONSOLE_DISCONNECT,
+            windows::Win32::UI::WindowsAndMessaging::WTS_REMOTE_DISCONNECT,
+        ] {
+            assert!(resumes_input_capture(WM_WTSSESSION_CHANGE, event));
+        }
         assert!(!resumes_input_capture(
             WM_POWERBROADCAST,
             windows::Win32::UI::WindowsAndMessaging::PBT_APMPOWERSTATUSCHANGE

@@ -12,6 +12,12 @@ use crate::config::{Config, ConfigStore};
 use stats_alloc::Region;
 use std::sync::{Arc, Mutex};
 
+// macOS already compiles this production module and its regressions through
+// the native backend. Other hosts also exercise it with the real Engine below.
+#[cfg(not(target_os = "macos"))]
+#[path = "../../../platform/macos/input/modifier_state.rs"]
+mod macos_modifier_state;
+
 fn attach_test_repository(
     engine: &mut Engine,
     config: Config,

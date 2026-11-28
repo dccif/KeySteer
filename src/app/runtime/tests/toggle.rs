@@ -1,4 +1,100 @@
 #[test]
+fn session_recovery_forgets_all_physical_keys_and_buttons_before_the_next_toggle() {
+    let mut keys: Vec<String> = (b'!'..=b'~').map(|code| char::from(code).to_string()).collect();
+    keys.extend((1..=24).map(|number| format!("f{number}")));
+    keys.extend((0..=9).map(|number| format!("numpad_{number}")));
+    keys.extend([
+        "left_ctrl", "right_ctrl", "left_shift", "right_shift", "left_alt", "right_alt",
+        "left_win", "right_win", "caps_lock", "num_lock", "scroll_lock", "fn",
+        "esc", "tab", "space", "enter", "backspace", "delete", "insert", "home", "end",
+        "print_screen", "pause", "menu", "add", "subtract", "multiply", "divide", "decimal",
+        "page_up", "page_down", "arrow_up", "arrow_down", "arrow_left", "arrow_right",
+        "mouse_left", "mouse_right", "mouse_middle", "mouse_x1", "mouse_x2",
+    ].map(str::to_owned));
+
+    // Only the physical n case needs an alternate activation key. Reuse both
+    // compiled engines; reset itself must make consecutive cases independent.
+    let mut engines = [
+        engine_with_normal_binding("n", "toggle"),
+        engine_with_normal_binding("f24", "toggle"),
+    ];
+    for key in keys {
+        let activation = if key == "n" { "f24" } else { "n" };
+        let engine = &mut engines[usize::from(key == "n")];
+        engine.registry.active = ModeId::normal();
+        let (mut backend, log) = FakeBackend::new(Vec::new());
+        engine.handle_backend_event(key_down(&key), &mut backend).unwrap();
+        assert!(engine.input.pressed.contains(&Key::new(&key).unwrap()), "{key}");
+        // Physical releases may never arrive across sleep/lock/tap recovery.
+        engine.handle_backend_event(BackendEvent::InputStateReset, &mut backend).unwrap();
+        assert_eq!(engine.active_mode(), &ModeId::idle(), "{key}");
+        assert!(engine.input.pressed.is_empty(), "{key}");
+        assert!(engine.input.key_dispositions.is_empty(), "{key}");
+        assert!(engine.input.latched.is_empty(), "{key}");
+        engine.registry.active = ModeId::normal();
+        let sent = log.lock().unwrap().sent.len();
+        for event in [key_down(activation), key_up(activation)] {
+            engine.handle_backend_event(event, &mut backend).unwrap();
+        }
+        assert!(engine.input.latched.is_empty(), "{key}");
+        assert_eq!(log.lock().unwrap().sent.len(), sent, "{key}");
+    }
+}
+
+#[test]
+fn session_recovery_releases_synthetic_holds_and_cancels_toggle_activation() {
+    let mut engine = engine_with_normal_binding("n", "toggle left_ctrl mouse_left");
+    engine.registry.active = ModeId::normal();
+    let (mut backend, log) = FakeBackend::new(Vec::new());
+    engine.handle_backend_event(key_down("n"), &mut backend).unwrap();
+    assert!(!engine.input.latched.is_empty());
+    engine.handle_backend_event(BackendEvent::InputStateReset, &mut backend).unwrap();
+    assert!(engine.input.latched.is_empty());
+    assert!(engine.input.pressed.is_empty());
+    assert_eq!(log.lock().unwrap().sent, [("left_ctrl".into(), KeyState::Down), ("left_ctrl".into(), KeyState::Up)]);
+    assert_eq!(log.lock().unwrap().buttons, [(MouseButton::Left, ButtonAction::Press), (MouseButton::Left, ButtonAction::Release)]);
+    // A late release from the old session must not resurrect its binding.
+    engine.handle_backend_event(key_up("n"), &mut backend).unwrap();
+    assert!(engine.input.latched.is_empty());
+}
+
+#[test]
+#[cfg(not(target_os = "macos"))]
+fn macos_missing_caps_lock_release_is_repaired_before_bare_toggle() {
+    use macos_modifier_state::ModifierState;
+
+    for locked in [0, 0x10000] {
+        let state = ModifierState::default();
+        let mut engine = engine_with_normal_binding("n", "toggle");
+        engine.registry.active = ModeId::normal();
+        let (mut backend, log) = FakeBackend::new(Vec::new());
+
+        assert_eq!(state.transition(57, locked | 0x0100_0080), Some(true));
+        engine.handle_backend_event(key_down("caps_lock"), &mut backend).unwrap();
+        // The physical Up never reached the hook. Replay the production
+        // snapshot reconciliation before the next real n Down/Up pair.
+        for code in state.released_before(|| locked, None) {
+            assert_eq!(code, 57);
+            engine.handle_backend_event(key_up("caps_lock"), &mut backend).unwrap();
+        }
+        for event in [key_down("n"), key_up("n")] {
+            engine.handle_backend_event(event, &mut backend).unwrap();
+        }
+        assert!(!engine.input.pressed.contains(&Key::new("caps_lock").unwrap()));
+        assert!(engine.input.latched.is_empty());
+        assert!(log.lock().unwrap().sent.is_empty());
+
+        // A later deliberate Caps Lock + n chord must still work.
+        assert_eq!(state.transition(57, locked | 0x0100_0080), Some(true));
+        for event in [key_down("caps_lock"), key_down("n"), key_up("n")] {
+            engine.handle_backend_event(event, &mut backend).unwrap();
+        }
+        assert!(engine.input.latched.contains(&InputTarget::Key(Key::new("caps_lock").unwrap())));
+        assert_eq!(log.lock().unwrap().sent, [("caps_lock".into(), KeyState::Down)]);
+    }
+}
+
+#[test]
 fn toggle_holds_then_releases_the_button() {
     let mut engine = engine_with_normal_binding("space", "toggle_left");
     let log = run_in_normal(

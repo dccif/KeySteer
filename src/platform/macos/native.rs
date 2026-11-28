@@ -182,10 +182,36 @@ impl RunLoopWake {
         self.wake.clone()
     }
     pub(super) fn new() -> Option<Self> {
+        extern "C" fn ready(
+            _: core_foundation::filedescriptor::CFFileDescriptorRef,
+            _: usize,
+            _: *mut c_void,
+        ) {
+        }
+        Self::with_callback(ready)
+    }
+    /// A retained pipe wake cannot be lost between testing a control flag and
+    /// entering CFRunLoopRun, unlike a cross-thread CFRunLoopStop by itself.
+    pub(super) fn stopping() -> Option<Self> {
+        extern "C" fn ready(
+            _: core_foundation::filedescriptor::CFFileDescriptorRef,
+            _: usize,
+            _: *mut c_void,
+        ) {
+            core_foundation::runloop::CFRunLoop::get_current().stop();
+        }
+        Self::with_callback(ready)
+    }
+    fn with_callback(
+        ready: extern "C" fn(
+            core_foundation::filedescriptor::CFFileDescriptorRef,
+            usize,
+            *mut c_void,
+        ),
+    ) -> Option<Self> {
         use core_foundation::filedescriptor::*;
         use std::io::Write;
         use std::os::fd::AsRawFd;
-        extern "C" fn ready(_: CFFileDescriptorRef, _: usize, _: *mut c_void) {}
         let (reader, writer) = std::os::unix::net::UnixStream::pair().ok()?;
         reader.set_nonblocking(true).ok()?;
         writer.set_nonblocking(true).ok()?;
@@ -231,5 +257,31 @@ impl Drop for RunLoopWake {
             crate::platform::macos::native::default_run_loop_modes().core_foundation,
         );
         self.descriptor.invalidate();
+    }
+}
+
+#[cfg(test)]
+mod input_recovery_tests {
+    #[test]
+    fn input_recovery_wake_is_retained_before_the_run_loop_starts() {
+        use core_foundation::runloop::{CFRunLoop, CFRunLoopRunResult};
+        use std::time::Duration;
+
+        let wake = super::RunLoopWake::stopping().unwrap();
+        let signal = wake.waker();
+        // A plain CFRunLoopStop here would be lost because the loop has not
+        // entered yet. The pipe must retain both initial and repeated wakes.
+        for _ in 0..2 {
+            signal();
+            assert_eq!(
+                CFRunLoop::run_in_mode(
+                    super::default_run_loop_modes().core_foundation,
+                    Duration::from_secs(1),
+                    false,
+                ),
+                CFRunLoopRunResult::Stopped,
+            );
+            wake.drain();
+        }
     }
 }

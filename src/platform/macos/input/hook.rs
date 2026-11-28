@@ -1,9 +1,9 @@
 //! Dedicated CGEventTap thread with per-event disposition handshakes.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use core_foundation::runloop::CFRunLoop;
@@ -83,8 +83,7 @@ struct TapState {
     // The event-tap callback is the sole writer for modifier state. Atomics
     // avoid taking a mutex inside the synchronous system callback; only the
     // disabled signal crosses from the callback to the surrounding run loop.
-    last_flags: AtomicU64,
-    caps_lock_down: AtomicBool,
+    modifiers: super::modifier_state::ModifierState,
     mouse_button_decisions: AtomicU16,
     disabled: AtomicU8,
 }
@@ -92,8 +91,7 @@ struct TapState {
 impl Default for TapState {
     fn default() -> Self {
         Self {
-            last_flags: AtomicU64::new(0),
-            caps_lock_down: AtomicBool::new(false),
+            modifiers: super::modifier_state::ModifierState::default(),
             mouse_button_decisions: AtomicU16::new(0),
             disabled: AtomicU8::new(0),
         }
@@ -122,6 +120,8 @@ type SharedRunLoop = Arc<Mutex<Option<CFRunLoop>>>;
 type SharedHookSignals = Arc<HookSignals>;
 
 struct HookSignals {
+    input_reset_pending: AtomicBool,
+    input_reset_waker: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     permission_check_pending: AtomicBool,
     permission_check_running: AtomicBool,
     capture_loss: AtomicU8,
@@ -133,12 +133,21 @@ struct HookSignals {
 impl HookSignals {
     const fn new() -> Self {
         Self {
+            input_reset_pending: AtomicBool::new(false),
+            input_reset_waker: OnceLock::new(),
             permission_check_pending: AtomicBool::new(false),
             permission_check_running: AtomicBool::new(false),
             capture_loss: AtomicU8::new(CAPTURE_LOSS_NONE),
             drag_modifier_flags: AtomicU8::new(0),
             tap_capture_state: AtomicU8::new(TAP_CAPTURE_ARMED),
             character_demand: crate::platform::common::character_candidates::CharacterDemand::new(),
+        }
+    }
+
+    fn request_input_reset(&self) {
+        self.input_reset_pending.store(true, Ordering::Release);
+        if let Some(wake) = self.input_reset_waker.get() {
+            wake();
         }
     }
 
@@ -643,6 +652,18 @@ pub(in crate::platform::macos) fn permission_list_changed() {
     }
 }
 
+/// Workspace notifications mark a capture discontinuity for every key/button.
+/// The hook worker owns native pairing and queues the reset before capturing
+/// further input. No engine or injection work runs in the notification callback.
+pub(in crate::platform::macos) fn request_input_reset() {
+    let lifecycle = invalidation_registry()
+        .as_ref()
+        .map(|entry| Arc::clone(&entry.lifecycle));
+    if let Some(lifecycle) = lifecycle {
+        lifecycle.signals.request_input_reset();
+    }
+}
+
 impl TapCaptureLifecycle {
     fn schedule_permission_check(self: &Arc<Self>) {
         if self.stop.load(Ordering::Acquire) {
@@ -764,6 +785,15 @@ fn event_tap_thread(handshake: HookHandshake, context: HookThreadContext) {
         lifecycle: Arc::clone(&lifecycle),
     };
     let callback_mailbox = Arc::clone(&callback.mailbox);
+    let Some(control_wake) = native::RunLoopWake::stopping() else {
+        let _ = ready.send(Err("cannot create macOS input recovery wake source".into()));
+        return;
+    };
+    // Install before RegisteredEventTap publishes the lifecycle: every reset
+    // request must have a retained wake, even before CFRunLoopRun starts.
+    signals
+        .input_reset_waker
+        .get_or_init(|| control_wake.waker());
     let tap = match create_tap(move |proxy, event_type, event| {
         handle_event(proxy, event_type, event, &callback)
     })
@@ -820,10 +850,30 @@ fn event_tap_thread(handshake: HookHandshake, context: HookThreadContext) {
         // invalidation. Normal input is handled entirely inside its callback
         // and performs no lifecycle load or periodic permission query.
         CFRunLoop::run_current();
+        control_wake.drain();
         if stop.load(Ordering::Acquire) {
             break;
         }
         let disabled = TapDisabled::from_code(state.disabled.swap(0, Ordering::AcqRel));
+        let reset_requested = signals.input_reset_pending.swap(false, Ordering::AcqRel);
+        if reset_requested || disabled == Some(TapDisabled::Timeout) {
+            state.modifiers.clear();
+            state.mouse_button_decisions.store(0, Ordering::Relaxed);
+            signals.drag_modifier_flags.store(0, Ordering::Relaxed);
+            // FIFO with callback input, before re-enabling/re-entering the
+            // tap: stale queued edges precede reset; fresh edges follow it.
+            if sender
+                .try_send(Envelope {
+                    event: BackendEvent::InputStateReset,
+                    generation: None,
+                })
+                .is_err()
+            {
+                lifecycle.signal_capture_loss(CAPTURE_LOSS_RUN_LOOP);
+                break;
+            }
+            event_loop::wake_main_run_loop();
+        }
         match disabled {
             Some(TapDisabled::Timeout) if !timeout_retried => {
                 timeout_retried = true;
@@ -840,6 +890,7 @@ fn event_tap_thread(handshake: HookHandshake, context: HookThreadContext) {
                 lifecycle.signal_capture_loss(CAPTURE_LOSS_REPEATED_TIMEOUT);
                 break;
             }
+            None if reset_requested => {}
             None => {
                 lifecycle.signal_capture_loss(CAPTURE_LOSS_RUN_LOOP);
                 break;
@@ -942,6 +993,38 @@ fn handle_event(
 
     if matches!(
         event_type,
+        CGEventType::KeyDown | CGEventType::KeyUp | CGEventType::FlagsChanged
+    ) {
+        let changing_code = matches!(event_type, CGEventType::FlagsChanged)
+            .then(|| event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE));
+        // A release can be lost while asleep or while the tap is disabled.
+        // Reconcile before routing this key: bare toggle must never inspect
+        // stale physical modifiers. Ignore our tagged injections above so a
+        // synthetic modifier release cannot clear a genuinely held partner.
+        for code in state
+            .modifiers
+            .released_before(|| event.get_flags().bits(), changing_code)
+        {
+            if let Some(key) = input::key_for_keycode(code) {
+                let _ = disposition_for(
+                    sender,
+                    mailbox,
+                    signals,
+                    BackendEvent::Input(InputEvent {
+                        character: None,
+                        key,
+                        state: KeyState::Up,
+                        repeat: false,
+                        injected: false,
+                        timestamp_millis: 0,
+                    }),
+                );
+            }
+        }
+    }
+
+    if matches!(
+        event_type,
         CGEventType::LeftMouseDown
             | CGEventType::LeftMouseUp
             | CGEventType::RightMouseDown
@@ -961,6 +1044,7 @@ fn handle_event(
         let proposed = disposition_for(
             sender,
             mailbox,
+            signals,
             BackendEvent::Input(InputEvent {
                 character: None,
                 key,
@@ -1033,7 +1117,7 @@ fn handle_event(
                 injected: false,
                 timestamp_millis: 0,
             };
-            disposition_for(sender, mailbox, BackendEvent::Input(input))
+            disposition_for(sender, mailbox, signals, BackendEvent::Input(input))
         }
         CGEventType::FlagsChanged => {
             let flags = event.get_flags().bits();
@@ -1050,6 +1134,7 @@ fn handle_event(
             disposition_for(
                 sender,
                 mailbox,
+                signals,
                 BackendEvent::Input(InputEvent {
                     character: None,
                     key,
@@ -1111,29 +1196,12 @@ fn mouse_button_input(event_type: CGEventType, button: i64) -> Option<(u8, KeySt
 }
 
 fn modifier_transition(state: &SharedState, code: i64, flags: u64) -> Option<(Key, KeyState)> {
-    if !matches!(code, 54..=63) {
-        return None;
-    }
+    let is_down = state.modifiers.transition(code, flags)?;
     let key = input::key_for_keycode(code)?;
-    let previous_flags = state.last_flags.swap(flags, Ordering::Relaxed);
-    let key_state = if code == 57 {
-        let was_down = state.caps_lock_down.fetch_xor(true, Ordering::Relaxed);
-        if !was_down {
-            KeyState::Down
-        } else {
-            KeyState::Up
-        }
+    let key_state = if is_down {
+        KeyState::Down
     } else {
-        let was_down = input::modifier_is_down(previous_flags, &key);
-        let is_down = input::modifier_is_down(flags, &key);
-        if was_down == is_down {
-            return None;
-        }
-        if is_down {
-            KeyState::Down
-        } else {
-            KeyState::Up
-        }
+        KeyState::Up
     };
     Some((key, key_state))
 }
@@ -1141,6 +1209,7 @@ fn modifier_transition(state: &SharedState, code: i64, flags: u64) -> Option<(Ke
 fn disposition_for(
     sender: &SyncSender<Envelope>,
     mailbox: &crate::platform::common::disposition_mailbox::DispositionMailbox,
+    signals: &HookSignals,
     event: BackendEvent,
 ) -> CallbackResult {
     let forwards_on_timeout =
@@ -1158,6 +1227,9 @@ fn disposition_for(
         })
         .is_err()
     {
+        // Dropping any physical edge invalidates the complete pairing, not
+        // just this key. Defer reset to the worker after this callback returns.
+        signals.request_input_reset();
         crate::support::perf_probe::mark_correlated("disposition_returned", correlation_id);
         return CallbackResult::Keep;
     }
@@ -1290,11 +1362,13 @@ mod tests {
         // native hook thread. Exercise its real rendezvous while still blocked.
         let (events, received) = mpsc::sync_channel(1);
         let callback_mailbox = Arc::clone(&lifecycle.mailbox);
+        let callback_signals = Arc::clone(&lifecycle.signals);
         let callback = std::thread::spawn(move || {
             matches!(
                 disposition_for(
                     &events,
                     &callback_mailbox,
+                    &callback_signals,
                     BackendEvent::Input(InputEvent {
                         key: Key::new("a").unwrap(),
                         character: None,
@@ -1363,19 +1437,6 @@ mod tests {
             lifecycle.signals.capture_loss.load(Ordering::Acquire),
             CAPTURE_LOSS_NONE
         );
-    }
-
-    #[test]
-    fn only_one_timeout_is_automatically_reenabled() {
-        let mut retried = false;
-        assert!(matches!(TapDisabled::Timeout, TapDisabled::Timeout) && !retried);
-        retried = true;
-        assert!(!(matches!(TapDisabled::Timeout, TapDisabled::Timeout) && !retried));
-        assert_eq!(
-            TapDisabled::from_code(TapDisabled::Timeout.code()),
-            Some(TapDisabled::Timeout)
-        );
-        assert_eq!(TapDisabled::from_code(0), None);
     }
 
     #[test]
@@ -1453,7 +1514,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_event_queue_fails_open_without_blocking_the_event_tap() {
+    fn a_full_event_queue_fails_open_and_requests_input_reset() {
         let (event_tx, _event_rx) = mpsc::sync_channel(1);
         event_tx
             .try_send(Envelope {
@@ -1462,11 +1523,20 @@ mod tests {
             })
             .unwrap();
         let mailbox = crate::platform::common::disposition_mailbox::DispositionMailbox::default();
+        let signals = HookSignals::new();
+        let wakes = Arc::new(AtomicU8::new(0));
+        let observed = Arc::clone(&wakes);
+        signals.input_reset_waker.get_or_init(|| {
+            Arc::new(move || {
+                observed.fetch_add(1, Ordering::Relaxed);
+            })
+        });
 
         assert!(matches!(
             disposition_for(
                 &event_tx,
                 &mailbox,
+                &signals,
                 BackendEvent::Input(InputEvent {
                     character: None,
                     key: Key::new("a").unwrap(),
@@ -1478,6 +1548,8 @@ mod tests {
             ),
             CallbackResult::Keep
         ));
+        assert!(signals.input_reset_pending.load(Ordering::Acquire));
+        assert_eq!(wakes.load(Ordering::Relaxed), 1);
     }
 
     #[test]
@@ -1497,14 +1569,10 @@ mod tests {
             })
             .unwrap();
         let signals = Arc::new(HookSignals {
-            permission_check_pending: AtomicBool::new(false),
-            permission_check_running: AtomicBool::new(false),
-            capture_loss: AtomicU8::new(CAPTURE_LOSS_NONE),
             drag_modifier_flags: AtomicU8::new(
                 input::DRAG_MODIFIER_SHIFT | input::DRAG_MODIFIER_COMMAND,
             ),
-            tap_capture_state: AtomicU8::new(TAP_CAPTURE_ARMED),
-            character_demand: crate::platform::common::character_candidates::CharacterDemand::new(),
+            ..HookSignals::new()
         });
         let mailbox =
             Arc::new(crate::platform::common::disposition_mailbox::DispositionMailbox::default());
@@ -1641,23 +1709,25 @@ mod tests {
     }
 
     #[test]
-    fn caps_lock_reports_a_physical_press_and_release() {
+    fn modifier_edges_preserve_native_key_identities() {
         let state = Arc::new(TapState::default());
-        let (key, down) = modifier_transition(&state, 57, 0x0001_0000).unwrap();
-        assert_eq!(key.as_str(), "caps_lock");
-        assert_eq!(down, KeyState::Down);
-        let (_, up) = modifier_transition(&state, 57, 0x0001_0000).unwrap();
-        assert_eq!(up, KeyState::Up);
-    }
-
-    #[test]
-    fn left_and_right_modifiers_are_distinct() {
-        let state = Arc::new(TapState::default());
-        let (left, state_value) = modifier_transition(&state, 56, 0x0000_0002).unwrap();
-        assert_eq!(left.as_str(), "left_shift");
-        assert_eq!(state_value, KeyState::Down);
-        let (right, state_value) = modifier_transition(&state, 60, 0x0000_0006).unwrap();
-        assert_eq!(right.as_str(), "right_shift");
-        assert_eq!(state_value, KeyState::Down);
+        for (code, name, flags) in [
+            (54, "right_win", 0x10),
+            (55, "left_win", 0x08),
+            (56, "left_shift", 0x02),
+            (57, "caps_lock", 0x0101_0080),
+            (58, "left_alt", 0x20),
+            (59, "left_ctrl", 0x01),
+            (60, "right_shift", 0x04),
+            (61, "right_alt", 0x40),
+            (62, "right_ctrl", 0x2000),
+            (63, "fn", 0x0080_0000),
+        ] {
+            for (flags, expected) in [(flags, KeyState::Down), (0x10000, KeyState::Up)] {
+                let (key, edge) = modifier_transition(&state, code, flags).unwrap();
+                assert_eq!(key.as_str(), name);
+                assert_eq!(edge, expected);
+            }
+        }
     }
 }

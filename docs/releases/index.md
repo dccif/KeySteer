@@ -5,6 +5,16 @@ outline: 2
 
 # 更新日志 / Release Notes
 
+## 0.15.7
+
+- 升级 Rust 至 1.100.1，并更新依赖。
+- 优化界面显示，减少内存开销。
+- 修复休眠唤醒后的卡键问题。
+
+- Updated Rust to 1.100.1 and refreshed dependencies.
+- Reduced memory overhead when displaying the interface.
+- Fixed stuck keys after waking from sleep.
+
 ## 0.15.6
 
 - 升级 Rust 最低版本至 1.100，并更新 Rust 与文档依赖。

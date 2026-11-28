@@ -1,13 +1,12 @@
 [package]
 name = "keysteer"
-version = "0.15.6"
+version = "0.15.7"
 authors = ["dccif"]
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later"
 description = "Keyboard-driven mouse control with grid, recursive-grid and accessibility hint modes"
 repository = "https://github.com/dccif/KeySteer"
-homepage = "https://dccif.github.io/KeySteer/"
 documentation = "https://dccif.github.io/KeySteer/"
 default-run = "keysteer"
 
@@ -29,10 +28,10 @@ miniz_oxide = "0.9.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 semver = "1.0.28"
-sha2 = { version = "0.11.1", default-features = false }
+sha2 = { version = "0.11.2", default-features = false }
 smallvec = { version = "1.16.6", features = ["union"] }
-toml = "1.2.1"
-toml_edit = "0.25.19"
+toml = "1.2.3"
+toml_edit = "0.25.21"
 # update.rs selects NativeTls; its HTTPS connector requires `native-tls`.
 ureq = { version = "3.5.2", default-features = false, features = ["json", "native-tls"] }
 smol_str = "0.3.7"
@@ -175,7 +174,7 @@ windows-future = "0.3.2"
 
 [build-dependencies]
 # Build scripts run on the host, including Linux during Windows cross builds.
-cc = "1.11.2"
+cc = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 winresource = { version = "0.1.34", default-features = false }

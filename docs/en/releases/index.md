@@ -5,6 +5,12 @@ outline: 2
 
 # Release notes
 
+## 0.15.7
+
+- Updated Rust to 1.100.1 and refreshed dependencies.
+- Reduced memory overhead when displaying the interface.
+- Fixed stuck keys after waking from sleep.
+
 ## 0.15.6
 
 - Raised the minimum Rust version to 1.100 and updated Rust and documentation dependencies.

@@ -178,8 +178,7 @@ impl WindowView<'_> {
                     scene.clip = Some(scene.clip.map_or(ctx.screens[screen].bounds, |clip| {
                         clip.union(&ctx.screens[screen].bounds)
                     }));
-                    scene.extend_labels(&other);
-                    scene.shapes.extend(other.shapes.iter().cloned());
+                    scene.append_primitives(other);
                 }
             }
         }

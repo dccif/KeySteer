@@ -40,6 +40,10 @@ pub enum BackendEvent {
     /// process. The engine must discard physical-key bookkeeping because the
     /// matching key-up events can no longer be observed.
     InputCaptureLost(String),
+    /// Capture resumed after a discontinuity (sleep, session change or tap
+    /// recovery). Forget every physical key/button and release synthetic holds
+    /// before accepting fresh input; the capture source remains usable.
+    InputStateReset,
     /// The pointer moved.
     PointerMoved(Point),
     /// An asynchronous window move finished. Only success requests a pointer warp.

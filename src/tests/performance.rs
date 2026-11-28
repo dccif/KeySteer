@@ -13,6 +13,46 @@ use stats_alloc::Region;
 
 #[test]
 #[ignore = "run alone with --test-threads=1 so other tests cannot pollute allocator counts"]
+fn empty_overlay_scenes_do_not_allocate() {
+    let region = Region::new(keysteer::TEST_ALLOCATOR);
+    for _ in 0..10_000 {
+        let scene = black_box(crate::api::OverlayScene::new());
+        black_box(scene.clone());
+        black_box(scene.is_empty());
+    }
+    let change = region.change();
+    println!("empty overlay scenes: {change:?}");
+    assert_eq!(change.allocations + change.reallocations, 0, "{change:?}");
+}
+
+#[test]
+#[ignore = "run alone with --test-threads=1 so other tests cannot pollute allocator counts"]
+fn owned_screen_primitives_move_without_allocating() {
+    use crate::api::overlay::{LabelStyle, OverlayLabel, OverlayScene, OverlayShape};
+
+    let mut scene = OverlayScene::with_capacity(1, 1);
+    let mut other = OverlayScene::with_capacity(1, 1);
+    other.push_label(OverlayLabel::new(
+        "A window title longer than the inline label buffer",
+        Rect::default(),
+        LabelStyle::default(),
+    ));
+    other.push_shape(OverlayShape::fill(
+        Rect::default(),
+        crate::api::Color::default(),
+    ));
+    let text = other.labels[0].text.as_ptr();
+    let region = Region::new(keysteer::TEST_ALLOCATOR);
+    scene.append_primitives(other);
+    let change = region.change();
+    println!("owned screen primitives: {change:?}");
+    assert_eq!(change.allocations + change.reallocations, 0, "{change:?}");
+    assert_eq!(scene.labels[0].text.as_ptr(), text);
+    assert_eq!(scene.shapes.len(), 1);
+}
+
+#[test]
+#[ignore = "run alone with --test-threads=1 so other tests cannot pollute allocator counts"]
 fn startup_allocation_profile() {
     let mut region = Region::new(keysteer::TEST_ALLOCATOR);
     let config = Config::default();

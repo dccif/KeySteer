@@ -781,21 +781,26 @@ impl Indicator {
 /// Overlay scenes are cloned whenever the cursor marker or mode indicator
 /// moves. Sharing the usually much larger shape and label arrays keeps that
 /// operation constant-time; mutation still behaves like a `Vec` and detaches
-/// the storage only when necessary.
+/// the storage only when necessary. Unallocated empty arrays need neither an
+/// Arc nor reference-count updates; explicitly reserved capacity is preserved.
 #[derive(Debug, Clone)]
-pub struct OverlayItems<T>(Arc<Vec<T>>);
+pub struct OverlayItems<T>(Option<Arc<Vec<T>>>);
 
 impl<T> OverlayItems<T> {
-    pub fn new() -> Self {
-        Self(Arc::new(Vec::new()))
+    pub const fn new() -> Self {
+        Self(None)
     }
 
     pub fn with_capacity(capacity: usize) -> Self {
-        Self(Arc::new(Vec::with_capacity(capacity)))
+        Self::from(Vec::with_capacity(capacity))
     }
 
     pub(crate) fn shares_storage_with(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
+        match (&self.0, &other.0) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            (None, None) => true,
+            _ => false,
+        }
     }
 }
 
@@ -807,7 +812,11 @@ impl<T> Default for OverlayItems<T> {
 
 impl<T> From<Vec<T>> for OverlayItems<T> {
     fn from(items: Vec<T>) -> Self {
-        Self(Arc::new(items))
+        if items.capacity() == 0 {
+            Self::new()
+        } else {
+            Self(Some(Arc::new(items)))
+        }
     }
 }
 
@@ -815,13 +824,13 @@ impl<T> Deref for OverlayItems<T> {
     type Target = Vec<T>;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        self.0.as_deref().unwrap_or(const { &Vec::new() })
     }
 }
 
 impl<T: Clone> DerefMut for OverlayItems<T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        Arc::make_mut(&mut self.0)
+        Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(Vec::new())))
     }
 }
 
@@ -830,7 +839,7 @@ impl<'a, T> IntoIterator for &'a OverlayItems<T> {
     type IntoIter = std::slice::Iter<'a, T>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.0.iter()
+        self.iter()
     }
 }
 
@@ -848,8 +857,8 @@ impl<T: Clone> IntoIterator for OverlayItems<T> {
     type IntoIter = std::vec::IntoIter<T>;
 
     fn into_iter(self) -> Self::IntoIter {
-        Arc::try_unwrap(self.0)
-            .unwrap_or_else(|items| items.as_ref().clone())
+        self.0
+            .map_or_else(Vec::new, Arc::unwrap_or_clone)
             .into_iter()
     }
 }
@@ -868,7 +877,7 @@ impl<T> FromIterator<T> for OverlayItems<T> {
 
 impl<T: PartialEq> PartialEq for OverlayItems<T> {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+        self.shares_storage_with(other) || **self == **other
     }
 }
 
@@ -877,7 +886,7 @@ impl<T: Serialize> Serialize for OverlayItems<T> {
     where
         S: Serializer,
     {
-        self.0.as_ref().serialize(serializer)
+        self.deref().serialize(serializer)
     }
 }
 
@@ -1002,13 +1011,19 @@ impl OverlayScene {
         self.window_annotations.as_ref()?.guide_line
     }
 
-    /// Append labels from another screen, preserving annotation identities.
-    pub fn extend_labels(&mut self, other: &Self) {
+    /// Move another screen's primitives, preserving annotation identities.
+    /// The caller owns the combined clip and dynamic decorations.
+    pub fn append_primitives(&mut self, other: Self) {
         let offset = self.labels.len();
-        self.labels.extend(other.labels.iter().cloned());
-        if let Some(data) = &other.window_annotations {
-            for (index, placement) in &data.placements {
-                self.set_label_placement(offset + index, *placement);
+        if !other.labels.is_empty() {
+            self.labels.extend(other.labels);
+        }
+        if !other.shapes.is_empty() {
+            self.shapes.extend(other.shapes);
+        }
+        if let Some(data) = other.window_annotations {
+            for &(index, placement) in &data.placements {
+                self.set_label_placement(offset + index, placement);
             }
             if let Some(style) = data.guide_line {
                 self.set_connector_style(style);
@@ -1187,7 +1202,7 @@ mod tests {
             window.window_annotations.as_ref().unwrap(),
             original.window_annotations.as_ref().unwrap()
         ));
-        plain.extend_labels(&window);
+        plain.append_primitives(window.clone());
         plain.sort_in_place();
         assert_eq!(plain.labels[0].text, "number");
         assert_eq!(
@@ -1410,6 +1425,8 @@ mod tests {
         let mut clone = scene.clone();
 
         assert!(scene.labels.shares_storage_with(&clone.labels));
+        clone.append_primitives(OverlayScene::new());
+        assert!(scene.labels.shares_storage_with(&clone.labels));
         clone.labels[0].text.push('b');
 
         assert!(!scene.labels.shares_storage_with(&clone.labels));
@@ -1441,5 +1458,35 @@ mod tests {
 
         let decoded: OverlayItems<String> = encoded.try_into().unwrap();
         assert_eq!(&*decoded, &["a".to_owned(), "b".to_owned()]);
+
+        let empty: OverlayItems<String> = toml::Value::Array(Vec::new()).try_into().unwrap();
+        assert_eq!(empty, OverlayItems::new());
+        assert_eq!(
+            toml::Value::try_from(&empty).unwrap(),
+            toml::Value::Array(Vec::new())
+        );
+    }
+
+    #[test]
+    fn empty_items_initialize_on_mutation_and_preserve_reserved_capacity() {
+        let empty = OverlayItems::<u32>::new();
+        let mut clone = empty.clone();
+        assert_eq!(empty.capacity(), 0);
+        assert!(empty.shares_storage_with(&clone));
+        clone.push(7);
+        assert!(empty.is_empty());
+        assert_eq!(&*clone, &[7]);
+        assert_eq!(clone.into_iter().collect::<Vec<_>>(), [7]);
+        assert_eq!(empty.into_iter().count(), 0);
+
+        let mut reserved = OverlayItems::<u32>::from(Vec::with_capacity(8));
+        let capacity = reserved.capacity();
+        reserved.extend([1, 2]);
+        for value in &mut reserved {
+            *value *= 2;
+        }
+        assert_eq!(reserved.capacity(), capacity);
+        assert_eq!((&reserved).into_iter().copied().collect::<Vec<_>>(), [2, 4]);
+        assert!(OverlayItems::<u32>::with_capacity(8).capacity() >= 8);
     }
 }

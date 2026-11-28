@@ -603,27 +603,37 @@ pub(crate) fn prepare_console_for_cli() {
 /// Atomically replace `destination` with an already-written temporary file.
 pub(crate) fn atomic_replace(source: &Path, destination: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
     use windows::Win32::Storage::FileSystem::{
         MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
     };
     use windows::core::PCWSTR;
 
-    let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-    let destination: Vec<u16> = destination
+    let source_wide: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
+    let destination_wide: Vec<u16> = destination
         .as_os_str()
         .encode_wide()
         .chain(Some(0))
         .collect();
     // SAFETY: Both UTF-16 buffers are NUL-terminated and remain alive for the
     // complete synchronous call. Flags request an atomic durable replacement.
-    unsafe {
+    let result = unsafe {
         MoveFileExW(
-            PCWSTR(source.as_ptr()),
-            PCWSTR(destination.as_ptr()),
+            PCWSTR(source_wide.as_ptr()),
+            PCWSTR(destination_wide.as_ptr()),
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
+    };
+    match result {
+        // MoveFileExW rejects an open destination even with delete sharing.
+        // Rust's rename handles this with FileRenameInfoEx/POSIX semantics:
+        // existing readers retain the old file; new opens see the replacement.
+        // Read-only targets and handles denying delete sharing still fail.
+        Err(error) if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+            std::fs::rename(source, destination)
+        }
+        result => result.map_err(std::io::Error::other),
     }
-    .map_err(std::io::Error::other)
 }
 
 /// Keep a process identity lease alive throughout the operation. Audio requests
@@ -717,6 +727,60 @@ pub(crate) fn audio_process_list() -> windows::core::Result<Vec<(u32, u32, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atomic_replacement_preserves_open_readers_and_rejects_blocked_writes() {
+        use std::fs::{self, File, OpenOptions};
+        use std::io::Read;
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let directory = std::env::temp_dir().join(format!(
+            "keysteer-atomic-replace-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let source = directory.join("new.tmp");
+        let destination = directory.join("saved.ksw");
+        fs::write(&source, b"old complete file").unwrap();
+        atomic_replace(&source, &destination).unwrap();
+
+        let mut reader = File::open(&destination).unwrap();
+        fs::write(&source, b"new complete file").unwrap();
+        atomic_replace(&source, &destination).unwrap();
+        assert!(!source.exists());
+        assert_eq!(fs::read(&destination).unwrap(), b"new complete file");
+        let mut original = Vec::new();
+        reader.read_to_end(&mut original).unwrap();
+        assert_eq!(original, b"old complete file");
+        drop(reader);
+
+        fs::write(&source, b"blocked replacement").unwrap();
+        // FILE_SHARE_READ deliberately denies delete sharing.
+        let reader = OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&destination)
+            .unwrap();
+        assert!(atomic_replace(&source, &destination).is_err());
+        assert_eq!(fs::read(&source).unwrap(), b"blocked replacement");
+        assert_eq!(fs::read(&destination).unwrap(), b"new complete file");
+        drop(reader);
+
+        let permissions = fs::metadata(&destination).unwrap().permissions();
+        let mut readonly = permissions.clone();
+        readonly.set_readonly(true);
+        fs::set_permissions(&destination, readonly).unwrap();
+        let result = atomic_replace(&source, &destination);
+        fs::set_permissions(&destination, permissions).unwrap();
+        assert!(result.is_err());
+        assert_eq!(fs::read(&source).unwrap(), b"blocked replacement");
+        assert_eq!(fs::read(&destination).unwrap(), b"new complete file");
+        fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn apartment_and_graphics_owners_cannot_cross_threads() {

@@ -402,14 +402,19 @@ impl OwnedHook {
             _thread: PhantomData,
         }
     }
-}
 
-impl Drop for OwnedHook {
-    fn drop(&mut self) {
+    /// Return whether capture continuity cannot be trusted. Routine replacement
+    /// of a live hook preserves holds; a silently removed hook may have missed
+    /// any key/button release and requires the complete input reset.
+    fn retire(&mut self) -> bool {
+        if self.raw.is_invalid() {
+            return false;
+        }
+        let raw = std::mem::take(&mut self.raw);
         // SAFETY: the handle came from a successful SetWindowsHookExW call,
-        // this non-Send guard remains on the installing thread, and Drop is
-        // the only unhook path.
-        if let Err(error) = unsafe { UnhookWindowsHookEx(self.raw) } {
+        // this non-Send guard remains on the installing thread. Taking the
+        // handle ensures both explicit retirement and Drop unhook only once.
+        if let Err(error) = unsafe { UnhookWindowsHookEx(raw) } {
             // Windows can silently retire a timed-out low-level hook. Its
             // already-invalid handle is an expected cleanup result on renewal.
             if error.code()
@@ -419,7 +424,15 @@ impl Drop for OwnedHook {
             {
                 crate::report_error!("windows-hook", "cannot remove hook: {error}");
             }
+            return true;
         }
+        false
+    }
+}
+
+impl Drop for OwnedHook {
+    fn drop(&mut self) {
+        self.retire();
     }
 }
 
@@ -525,9 +538,7 @@ impl HookThread {
         match self.stop().and_then(|()| Self::start()) {
             Ok(replacement) => {
                 *self = replacement;
-                Some(BackendEvent::InputCaptureLost(
-                    "Windows input hook stopped and was restarted".into(),
-                ))
+                Some(BackendEvent::InputStateReset)
             }
             Err(error) => Some(BackendEvent::InputCaptureLost(format!(
                 "Windows input hook stopped; restart failed: {error}; retrying in 30 seconds"
@@ -725,9 +736,17 @@ fn hook_thread(
         if renewal_timer.matches(&message) || message.message == RENEW_HOOK_MESSAGE {
             // Install the replacement first: a failed attempt cannot discard
             // working hooks. Routine renewal preserves active keys and modes.
+            let mut reset_input = message.message == RENEW_HOOK_MESSAGE && message.wParam.0 != 0;
             match install_hooks() {
                 Ok(replacement) => {
-                    hooks = Some(replacement);
+                    if let Some((mut keyboard, mut mouse)) = hooks.replace(replacement) {
+                        // Always retire both, even when the first reports loss.
+                        let keyboard_lost = keyboard.retire();
+                        let mouse_lost = mouse.retire();
+                        reset_input |= keyboard_lost || mouse_lost;
+                    } else {
+                        reset_input = true;
+                    }
                     #[cfg(test)]
                     TEST_RENEWALS.fetch_add(1, Ordering::Release);
                 }
@@ -735,21 +754,26 @@ fn hook_thread(
                     crate::report_error!("windows-hook", "cannot renew input hooks: {error}")
                 }
             }
-            if message.message == RENEW_HOOK_MESSAGE && message.wParam.0 != 0 {
+            if reset_input {
+                // Old queued Downs must not execute after the engine releases
+                // the previous session. Cleanup reissues releases for every
+                // synthetic hold still owned by the engine.
+                injection.abandon_pending();
                 PRESSED.with(|pressed| pressed.set([0; 4]));
                 NATIVE_DECISIONS.with(|decisions| decisions.set(NativeKeyDecisions::default()));
                 FORWARDED_ALT.with(|alt| alt.set(ForwardedAlt::default()));
                 if !send_envelope(Envelope {
-                    event: BackendEvent::InputCaptureLost(
-                        "Windows resumed or unlocked; input state requires resynchronization"
-                            .into(),
-                    ),
+                    event: BackendEvent::InputStateReset,
                     generation: None,
                 }) {
                     crate::report_error!(
                         "windows-hook",
                         "cannot publish input reset after session recovery"
                     );
+                    // Never capture fresh input with only the native half
+                    // reset. Disconnecting invokes the existing owner-thread
+                    // recovery, which publishes reset after draining old input.
+                    break;
                 }
             }
             continue;
@@ -833,14 +857,19 @@ fn begin_disposition(event: BackendEvent) -> Option<(Arc<DispositionMailbox>, u6
         let sink = current.borrow();
         let sink = sink.as_ref()?;
         let generation = sink.mailbox.try_begin()?;
-        try_deliver(
+        if !try_deliver(
             &sink.sender,
             Envelope {
                 event,
                 generation: Some(generation),
             },
-        )
-        .then(|| (Arc::clone(&sink.mailbox), generation))
+        ) {
+            // A lost Up can stale any key/button. Recover both the native
+            // ledger and the engine on the existing hook-thread message path.
+            let _ = request_renewal(true);
+            return None;
+        }
+        Some((Arc::clone(&sink.mailbox), generation))
     })?;
     wake_owner();
     Some(result)
@@ -1342,15 +1371,21 @@ mod tests {
         let thread_id = hook.thread_id;
         native::post_thread_message(thread_id, TEST_RETIRE_HOOKS_MESSAGE, 0).unwrap();
         let deadline = Instant::now() + Duration::from_secs(35);
+        let mut periodic_reset_received = false;
         while !TEST_HOOKS_RETIRED.load(Ordering::Acquire)
             || TEST_RENEWALS.load(Ordering::Acquire) == 0
+            || !periodic_reset_received
         {
             assert!(
                 Instant::now() < deadline,
                 "periodic renewal did not replace removed hooks"
             );
-            if matches!(hook.next_event(), Some(BackendEvent::Input(_))) {
-                hook.set_disposition(KeyDisposition::Forward).unwrap();
+            match hook.next_event() {
+                Some(BackendEvent::InputStateReset) => periodic_reset_received = true,
+                Some(BackendEvent::Input(_)) => {
+                    hook.set_disposition(KeyDisposition::Forward).unwrap();
+                }
+                _ => {}
             }
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -1366,7 +1401,7 @@ mod tests {
                 "session recovery did not reset input state"
             );
             match hook.next_event() {
-                Some(BackendEvent::InputCaptureLost(_)) => break,
+                Some(BackendEvent::InputStateReset) => break,
                 Some(BackendEvent::Input(_)) => {
                     hook.set_disposition(KeyDisposition::Forward).unwrap()
                 }
@@ -1382,7 +1417,7 @@ mod tests {
                 "disconnected hook was not restarted"
             );
             match hook.next_event() {
-                Some(BackendEvent::InputCaptureLost(_)) => break,
+                Some(BackendEvent::InputStateReset) => break,
                 Some(BackendEvent::Input(_)) => {
                     hook.set_disposition(KeyDisposition::Forward).unwrap()
                 }

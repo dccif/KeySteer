@@ -4,6 +4,7 @@
 
 pub(super) mod hook;
 mod latest_point_mailbox;
+mod modifier_state;
 pub(super) mod multi_click;
 
 use std::sync::{Mutex, OnceLock};
@@ -696,29 +697,6 @@ pub(super) fn prewarm_key_map() {
     let _ = key_map();
 }
 
-/// Modifier state extracted from a `FlagsChanged` event, since macOS reports
-/// modifiers as a bitmask rather than as key up/down.
-pub fn modifier_is_down(flags: u64, key: &Key) -> bool {
-    // Device-independent CGEventFlagMask values.
-    const CAPS_LOCK: u64 = 0x0001_0000;
-    const FN: u64 = 0x0080_0000;
-
-    let mask = match key.as_str() {
-        "left_shift" => LEFT_SHIFT_DEVICE_FLAG,
-        "right_shift" => RIGHT_SHIFT_DEVICE_FLAG,
-        "left_ctrl" => LEFT_CTRL_DEVICE_FLAG,
-        "right_ctrl" => RIGHT_CTRL_DEVICE_FLAG,
-        "left_alt" => LEFT_OPTION_DEVICE_FLAG,
-        "right_alt" => RIGHT_OPTION_DEVICE_FLAG,
-        "left_win" => LEFT_COMMAND_DEVICE_FLAG,
-        "right_win" => RIGHT_COMMAND_DEVICE_FLAG,
-        "caps_lock" => CAPS_LOCK,
-        "fn" => FN,
-        _ => return false,
-    };
-    flags & mask != 0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -871,20 +849,6 @@ mod tests {
     fn unknown_keycodes_are_rejected() {
         assert!(key_for_keycode(0xFFFF).is_none());
         assert!(keycode_for(&Key::new("nonexistent").unwrap()).is_none());
-    }
-
-    #[test]
-    fn modifier_flags_distinguish_left_from_right() {
-        let left = Key::new("left_shift").unwrap();
-        let right = Key::new("right_shift").unwrap();
-        assert!(modifier_is_down(0x02, &left));
-        assert!(!modifier_is_down(0x02, &right));
-        assert!(modifier_is_down(0x04, &right));
-        assert!(modifier_is_down(
-            0x0001_0000,
-            &Key::new("caps_lock").unwrap()
-        ));
-        assert!(modifier_is_down(0x0080_0000, &Key::new("fn").unwrap()));
     }
 
     #[test]

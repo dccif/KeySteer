@@ -9,7 +9,9 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_se
 use objc2_app_kit::{
     NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSWorkspace,
     NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidDeactivateApplicationNotification,
-    NSWorkspaceDidTerminateApplicationNotification,
+    NSWorkspaceDidTerminateApplicationNotification, NSWorkspaceDidWakeNotification,
+    NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceSessionDidResignActiveNotification,
+    NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{
     NSArray, NSDictionary, NSKeyValueChangeKey, NSKeyValueObservingOptions, NSNotification,
@@ -29,6 +31,12 @@ define_class!(
     impl Observer {
         #[unsafe(method(workspaceChanged:))]
         fn workspace_changed(&self, _notification: &NSNotification) {
+            self.invalidate();
+        }
+
+        #[unsafe(method(inputSessionChanged:))]
+        fn input_session_changed(&self, _notification: &NSNotification) {
+            super::input::hook::request_input_reset();
             self.invalidate();
         }
 
@@ -82,6 +90,19 @@ impl Workspace {
                 );
             }
             let object: &NSObject = &application;
+            for name in [
+                NSWorkspaceWillSleepNotification,
+                NSWorkspaceDidWakeNotification,
+                NSWorkspaceSessionDidBecomeActiveNotification,
+                NSWorkspaceSessionDidResignActiveNotification,
+            ] {
+                center.addObserver_selector_name_object(
+                    &observer,
+                    sel!(inputSessionChanged:),
+                    Some(name),
+                    None,
+                );
+            }
             object.addObserver_forKeyPath_options_context(
                 &observer,
                 ns_string!("effectiveAppearance"),

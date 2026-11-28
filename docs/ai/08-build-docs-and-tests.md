@@ -6,6 +6,10 @@
 
 ## Rust
 
+最低工具链以 `Cargo.toml` 的 `rust-version` 为准，当前为 1.100.1；本地及 CI 继续跟随最新 stable。Windows 生成绑定与 `windows-core`／`windows-future`／`windows-collections`／`windows-numerics` 必须保持相容的类型版本，不能仅按各辅助包的最新版本单独升级。
+
+输入恢复回归通过 `cargo test --lib toggle -- --test-threads=1` 验证普通字符、F1–F24、小键盘、左右修饰键、锁定键及五个鼠标键在会话恢复后不残留为 toggle 同按目标，并确认合成键鼠保持被释放；`cargo test --lib modifier_state -- --test-threads=1` 在所有宿主执行生产 macOS 物理标志解码、重复事件、漏释放与恢复后重新按下。真实休眠／唤醒、锁屏／解锁及第三方重映射兼容仍须各平台实机验收，交叉检查不能代替系统事件投递验证。
+
 按改动先跑相关测试；运行时或跨层改动使用：
 
 ```sh

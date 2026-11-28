@@ -295,13 +295,13 @@ impl Engine {
         else {
             return false;
         };
-        self.reset_runtime_input_state(&message, false, backend);
+        self.reset_runtime_input_state(Some(&message), false, backend);
         true
     }
 
     fn reset_runtime_input_state(
         &mut self,
-        message: &str,
+        message: Option<&str>,
         capture_lost: bool,
         backend: &mut dyn Backend,
     ) {
@@ -395,7 +395,9 @@ impl Engine {
         self.overlay.last_scene = None;
         self.overlay.visible = false;
         // Input and UI recovery must complete before any diagnostic I/O.
-        if !self.input_failure_active {
+        if let Some(message) = message
+            && !self.input_failure_active
+        {
             crate::support::logging::report_error(
                 "input",
                 if capture_lost {
@@ -813,7 +815,10 @@ impl Engine {
                 return Err(self.recoverable_input_error("asynchronous native input", message));
             }
             BackendEvent::InputCaptureLost(message) => {
-                self.reset_runtime_input_state(&message, true, backend);
+                self.reset_runtime_input_state(Some(&message), true, backend);
+            }
+            BackendEvent::InputStateReset => {
+                self.reset_runtime_input_state(None, true, backend);
             }
             BackendEvent::WindowCycleCompleted(result) => match result {
                 Ok(point) => {
