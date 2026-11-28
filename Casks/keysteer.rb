@@ -2,11 +2,11 @@
 cask "keysteer" do
   arch arm: "aarch64", intel: "x86_64"
 
-  version "0.15.6"
-  sha256 arm:   "871020f2c03b8074141bed7a8b9e955e301ec54828c464f7bb1f049a284af534",
-         intel: "46579553b379ee0f3d53d27464276d8fae0386c847499a2ce13838d92a34fcb6"
+  version "0.15.7"
+  sha256 arm:   "0fcafa954d0d0c594599521edccb15a88e552cb168b11d6161654f9cc62e01c9",
+         intel: "37cd13191f8acb81e4fa7f4e6bb514411685ca25440306c5dadf281e3c0de75d"
 
-  url "https://github.com/dccif/KeySteer/releases/download/v0.15.6/KeySteer-v#{version}-#{arch}-apple-darwin.zip"
+  url "https://github.com/dccif/KeySteer/releases/download/v0.15.7/KeySteer-v#{version}-#{arch}-apple-darwin.zip"
   name "KeySteer"
   desc "Keyboard-driven mouse control and window management"
   homepage "https://github.com/dccif/KeySteer"
