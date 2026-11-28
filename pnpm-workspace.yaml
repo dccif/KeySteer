@@ -1,2 +1,5 @@
 # Rust toolchains are managed separately from documentation dependencies.
 runtimeOnFail: ignore
+# Allow current dependency releases and refresh stale lockfiles in CI too.
+minimumReleaseAge: 0
+frozenLockfile: false

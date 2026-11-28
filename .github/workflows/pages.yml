@@ -104,7 +104,7 @@ jobs:
           EXPECTED_PNPM: ${{ steps.pnpm-version.outputs.version }}
         run: |
           test "$(pnpm --version)" = "$EXPECTED_PNPM"
-          pnpm install --frozen-lockfile --prefer-offline
+          pnpm install --no-frozen-lockfile --prefer-offline
 
       - name: Test documentation models
         run: pnpm docs:test

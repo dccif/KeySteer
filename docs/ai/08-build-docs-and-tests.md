@@ -70,6 +70,8 @@ GPU 设备就绪、首次场景提交完成和输入执行分别记时，不能�
 
 网页代码位于 `docs/.vitepress/`；变更时按范围运行 `pnpm docs:test`、`pnpm docs:check`、`pnpm docs:build`，视觉交互另做浏览器验证。
 
+文档依赖允许使用新发布版本：`pnpm-workspace.yaml` 设置 `minimumReleaseAge: 0`、`frozenLockfile: false`，Pages 安装显式使用 `--no-frozen-lockfile`。升级后仍同步提交锁文件，声明未变化时复用锁定版本；不为单个版本维护发布时间豁免名单。
+
 用户文档的中英文页面、章节、示例和图表成对维护；改写导读时保留原有标题锚点。开发导航通过 `developmentSidebar` 共用页面清单，新增译文同时加入语言切换脚本的 `englishPages`；正文目录自动收录二、三级标题。
 
 模式演示共用 `components/ModeVideo.tsx` 的播放器、标题和说明样式。`file` 引用 `docs/public/video/` 下的本地文件；`src` 优先指定视频 URL，支持远程 MP4 或站内路径，并统一通过 `withBase` 处理部署前缀。URL 来源同时提供直接打开链接，便于在站外播放受限时前往视频页面。Bisect 模式页分别引用本地 `bisect-zh.mp4` 与 `bisect-en.mp4`，随站点同源发布。README 使用已上传视频的稳定 URL，不保存临时签名地址；生成工程与复制步骤不纳入仓库。
