@@ -132,12 +132,32 @@ jobs:
             .
 
       - name: Upload Pages artifact
+        id: pages-upload
         uses: actions/upload-artifact@v7
         with:
           name: github-pages
+          overwrite: true
           path: ${{ runner.temp }}/artifact.tar
           retention-days: 1
           if-no-files-found: error
+
+      # The run's artifact list can lag behind a successful upload.
+      - name: Wait for Pages artifact to appear in this run
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.pages-upload.outputs.artifact-id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages"
+          for delay in 0 1 2 4 8 15 15 15; do
+            sleep "$delay"
+            if id=$(gh api "$endpoint" --jq '.artifacts[].id') && [[ "$id" == "$ARTIFACT_ID" ]]; then
+              exit 0
+            fi
+          done
+          echo "::error::github-pages artifact $ARTIFACT_ID was not visible in run $GITHUB_RUN_ID"
+          exit 1
 
       - name: Deploy to GitHub Pages
         id: deployment
