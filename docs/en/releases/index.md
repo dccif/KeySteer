@@ -5,6 +5,11 @@ outline: 2
 
 # Release notes
 
+## 0.15.8
+
+- Fixed macOS menu bar icon visibility.
+- Updated dependencies.
+
 ## 0.15.7
 
 - Updated Rust to 1.100.1 and refreshed dependencies.

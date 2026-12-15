@@ -87,7 +87,7 @@ fn software_bitmap_from_rows(
             BitmapAlphaMode::Ignore,
             &mut result,
         )
-        .and_then(|| windows::core::Type::from_abi(result))
+        .and_then(|| windows::core::imp::from_abi(result))
     }
     .map_err(|error| format!("SoftwareBitmap creation failed: {error}"))?;
     let buffer = match bitmap.LockBuffer(BitmapBufferAccessMode::Write) {
@@ -237,7 +237,7 @@ impl SystemOcrFactory {
             )
             .ok()
             .map_err(|error| format!("cannot create per-scan OcrEngine: {error}"))?;
-            let engine = windows::core::Type::from_abi(result)
+            let engine = windows::core::imp::from_abi(result)
                 .map_err(|error| format!("cannot own per-scan OcrEngine: {error}"))?;
             if !include_metadata {
                 return Ok((engine, None));
@@ -256,7 +256,7 @@ impl SystemOcrFactory {
             )
             .ok()
             .map_err(|error| format!("cannot enumerate OCR languages: {error}"))?;
-            let languages = windows::core::Type::from_abi(languages)
+            let languages = windows::core::imp::from_abi(languages)
                 .map_err(|error| format!("cannot own OCR language collection: {error}"))?;
             Ok((engine, Some((maximum, languages))))
         }
@@ -278,7 +278,7 @@ pub(crate) fn probe_system_ocr_factory() -> Result<(u32, Vec<String>), String> {
             language
                 .LanguageTag()
                 .map_err(|error| format!("cannot read OCR language tag: {error}"))?
-                .to_string(),
+                .to_string_lossy(),
         );
     }
     drop(engine);

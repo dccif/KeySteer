@@ -62,7 +62,7 @@ pub(super) fn stream_system_targets_from_result(
             .map_err(|error| {
                 VisionError::Operational(format!("cannot read OCR line text: {error}"))
             })?
-            .to_string();
+            .to_string_lossy();
         trim_string_in_place(&mut text);
         if text.is_empty() {
             continue;

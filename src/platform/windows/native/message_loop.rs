@@ -36,7 +36,7 @@ pub(crate) fn register_window_class(
         return Ok(());
     }
     let last = windows::core::Error::from_thread();
-    if last.code() == windows::core::HRESULT::from_win32(1410) {
+    if last.code() == windows::Win32::Foundation::ERROR_CLASS_ALREADY_EXISTS.to_hresult() {
         Ok(())
     } else {
         Err(format!("RegisterClassExW failed: {last}"))

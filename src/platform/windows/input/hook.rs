@@ -417,11 +417,7 @@ impl OwnedHook {
         if let Err(error) = unsafe { UnhookWindowsHookEx(raw) } {
             // Windows can silently retire a timed-out low-level hook. Its
             // already-invalid handle is an expected cleanup result on renewal.
-            if error.code()
-                != windows::core::HRESULT::from_win32(
-                    windows::Win32::Foundation::ERROR_INVALID_HOOK_HANDLE.0,
-                )
-            {
+            if error.code() != windows::Win32::Foundation::ERROR_INVALID_HOOK_HANDLE.to_hresult() {
                 crate::report_error!("windows-hook", "cannot remove hook: {error}");
             }
             return true;

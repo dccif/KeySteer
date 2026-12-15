@@ -1771,7 +1771,7 @@ fn target_from_element(
     }
     let name = cached
         .name()
-        .map(|name| name.to_string())
+        .map(|name| String::from_utf16_lossy(&name))
         .unwrap_or_default();
     Some(to_target(rect, name, control_type))
 }

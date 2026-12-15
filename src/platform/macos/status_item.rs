@@ -858,14 +858,12 @@ fn create_native_item(
     // This is the status item's pop-up control menu, not NSApplication's main
     // menu. AppKit presents it when the user clicks the top status icon.
     item.setMenu(Some(menu));
-    item.setVisible(true);
-    let icon_attached = if let Some(button) = item.button(mtm) {
-        configure_status_button(&button, icon);
-        true
-    } else {
-        false
-    };
-    (item, icon_attached)
+    // Let AppKit honor the user's Menu Bar visibility setting across launches.
+    let button = item.button(mtm);
+    if let Some(button) = &button {
+        configure_status_button(button, icon);
+    }
+    (item, button.is_some())
 }
 
 fn configure_status_button(button: &objc2_app_kit::NSStatusBarButton, icon: Option<&NSImage>) {

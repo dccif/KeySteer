@@ -5,6 +5,14 @@ outline: 2
 
 # 更新日志 / Release Notes
 
+## 0.15.8
+
+- 修复 macOS 菜单栏图标显示问题。
+- 更新依赖。
+
+- Fixed macOS menu bar icon visibility.
+- Updated dependencies.
+
 ## 0.15.7
 
 - 升级 Rust 至 1.100.1，并更新依赖。

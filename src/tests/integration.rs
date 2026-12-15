@@ -123,7 +123,7 @@ fn macos_top_status_item_stays_inside_the_backend() {
     assert!(status_item.contains("NSStatusBar::systemStatusBar()"));
     assert!(status_item.contains("statusItemWithLength(NSSquareStatusItemLength)"));
     assert!(status_item.contains("NSCellImagePosition::ImageOnly"));
-    assert!(status_item.contains("setVisible(true)"));
+    assert!(!status_item.contains("item.setVisible("));
     assert!(status_item.contains("let icon = status_icon(STATUS_ICON_SIZE);"));
     assert!(status_item.contains("include_bytes!(\"../../../assets/icons/keysteer-icon.png\")"));
     assert!(status_item.contains("image.setTemplate(false)"));
@@ -134,10 +134,8 @@ fn macos_top_status_item_stays_inside_the_backend() {
         .map(|(_, body)| body)
         .expect("native status-item constructor must remain inspectable");
     let menu = native_item.find("item.setMenu").unwrap();
-    let visible = native_item.find("item.setVisible(true)").unwrap();
     let button = native_item.find("item.button(mtm)").unwrap();
-    assert!(menu < visible);
-    assert!(visible < button);
+    assert!(menu < button);
 
     let prepare = backend
         .find("status_item::prepare_application(mtm)?")

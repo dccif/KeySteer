@@ -14,11 +14,11 @@
     "docs:test": "node --test docs/.vitepress/simulator/*.test.ts"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue-jsx": "5.1.6",
-    "mermaid": "^12.4.0",
+    "@vitejs/plugin-vue-jsx": "5.1.7",
+    "mermaid": "^12.4.1",
     "smol-toml": "1.9.1",
     "typescript": "7.0.2",
-    "vitepress": "2.0.0-alpha.20",
-    "vue": "3.5.46"
+    "vitepress": "2.0.0-alpha.21",
+    "vue": "3.5.47"
   }
 }

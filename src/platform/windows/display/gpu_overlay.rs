@@ -1022,8 +1022,8 @@ impl GpuOverlay {
         {
             let matched_brush = self.brush(style.matched_text_color)?;
             let mut layout_origin = Vector2 {
-                X: rect.left,
-                Y: rect.top,
+                x: rect.left,
+                y: rect.top,
             };
             let (query, trailing) =
                 crate::api::overlay::split_trailing_text(text, trailing_text_len);
@@ -1148,7 +1148,7 @@ impl GpuOverlay {
                 } else {
                     0.0
                 };
-                layout_origin.X -= scroll as f32;
+                layout_origin.x -= scroll as f32;
                 let mut query_rect = rect;
                 // The same layout contains the counter. Short queries must
                 // clip at their own end so the suffix is painted only on the right.
@@ -1198,7 +1198,7 @@ impl GpuOverlay {
                     counter_rect.left = (counter_rect.right - trailing_width as f32).max(rect.left);
                     self.d2d
                         .PushAxisAlignedClip(&counter_rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-                    layout_origin.X = rect.right - full_end as f32;
+                    layout_origin.x = rect.right - full_end as f32;
                     self.d2d.DrawTextLayout(
                         layout_origin,
                         &layout,
@@ -1509,8 +1509,8 @@ fn local_rect(rect: Rect, origin: Point) -> D2D_RECT_F {
 
 fn local_point(point: Point, origin: Point) -> Vector2 {
     Vector2 {
-        X: (point.x - origin.x) as f32,
-        Y: (point.y - origin.y) as f32,
+        x: (point.x - origin.x) as f32,
+        y: (point.y - origin.y) as f32,
     }
 }
 
