@@ -194,16 +194,6 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
 
-      - name: Resolve latest stable cargo-xwin
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          xwin_tag="$(gh api repos/rust-cross/cargo-xwin/releases/latest --jq '.tag_name')"
-          xwin_version="${xwin_tag#v}"
-          [[ "$xwin_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "CARGO_XWIN_VERSION=$xwin_version" >> "$GITHUB_ENV"
-          echo "Selected cargo-xwin $xwin_version from rust-cross/cargo-xwin"
-
       - name: Set up release Rust
         uses: ./.github/actions/setup-rust
         with:
@@ -214,29 +204,25 @@ jobs:
         with:
           windows-tools: 'true'
 
-      - name: Restore cargo-xwin executable
-        id: xwin-tool
-        uses: actions/cache@v6
-        with:
-          # One host executable serves both Windows target architectures.
-          path: ~/.cargo/bin/cargo-xwin
-          key: cargo-xwin-prebuilt-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.CARGO_XWIN_VERSION }}
-
       - name: Install cargo-xwin
-        if: steps.xwin-tool.outputs.cache-hit != 'true'
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-xwin@${{ env.CARGO_XWIN_VERSION }}
-          # Use checked upstream binaries; never fall back to a third-party
-          # binary provider or an unexpected source build.
+          # Let the installer select the latest verified build for the Linux host.
+          tool: cargo-xwin
           fallback: none
+
+      - name: Identify installed cargo-xwin for SDK caching
+        run: |
+          cargo xwin --version
+          xwin_sha256="$(sha256sum "$(command -v cargo-xwin)" | cut -d ' ' -f 1)"
+          echo "CARGO_XWIN_SHA256=$xwin_sha256" >> "$GITHUB_ENV"
 
       - name: Restore Windows SDK and CRT
         id: sdk-cache
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.XWIN_CACHE_DIR }}
-          key: xwin-sdk-v1-${{ runner.os }}-${{ env.CARGO_XWIN_VERSION }}-${{ matrix.target }}
+          key: xwin-sdk-v1-${{ runner.os }}-${{ env.CARGO_XWIN_SHA256 }}-${{ matrix.target }}
 
       - name: Prepare Windows SDK and CRT
         timeout-minutes: 15

@@ -7,29 +7,34 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Resolve latest stable LLVM
+    - name: Resolve latest available stable LLVM
       id: tools
       env:
         GH_TOKEN: ${{ github.token }}
       shell: bash
       run: |
-        gh api repos/llvm/llvm-project/releases/latest > "$RUNNER_TEMP/llvm-release.json"
+        gh api 'repos/llvm/llvm-project/releases?per_page=20' > "$RUNNER_TEMP/llvm-releases.json"
         python3 - <<'PY'
         import json, os, pathlib, re
-        release = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "llvm-release.json").read_text())
-        match = re.fullmatch(r"llvmorg-([0-9]+\.[0-9]+\.[0-9]+)", release["tag_name"])
-        if not match or release["prerelease"] or release["draft"]:
-            raise SystemExit("Expected an official stable LLVM release")
-        version = match[1]
-        # Both jobs execute on an x64 Linux host, including the ARM64 cross build.
-        names = [f"LLVM-{version}-Linux-X64.tar.{extension}" for extension in ("zst", "xz")]
-        assets = {asset["name"]: asset for asset in release["assets"]}
-        asset = next((assets[name] for name in names if name in assets), None)
-        if asset is None:
-            raise SystemExit("Latest LLVM release has no Linux X64 toolchain archive")
-        digest = asset.get("digest") or ""
-        if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-            raise SystemExit("LLVM release asset has no SHA256 digest")
+        releases = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "llvm-releases.json").read_text())
+
+        # LLVM can publish a release before the Linux host binaries finish uploading.
+        def select_toolchain():
+            for release in releases:
+                match = re.fullmatch(r"llvmorg-([0-9]+\.[0-9]+\.[0-9]+)", release["tag_name"])
+                if not match or release["prerelease"] or release["draft"]:
+                    continue
+                version = match[1]
+                assets = {a["name"]: a for a in release["assets"] if a["state"] == "uploaded"}
+                for extension in ("zst", "xz"):
+                    name = f"LLVM-{version}-Linux-X64.tar.{extension}"
+                    digest = assets.get(name, {}).get("digest") or ""
+                    if re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+                        return release, version, assets[name], digest
+                print(f"Skipping LLVM {version}: no complete Linux X64 archive with SHA256")
+            raise SystemExit("No verified Linux X64 toolchain in recent stable LLVM releases")
+
+        release, version, asset, digest = select_toolchain()
         with open(os.environ["GITHUB_ENV"], "a") as output:
             output.write(f"LLVM_VERSION={version}\nLLVM_TAG={release['tag_name']}\nLLVM_ASSET={asset['name']}\nLLVM_SHA256={digest[7:]}\n")
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:

@@ -106,11 +106,11 @@ Pages 通过 `workflow_call` 在 Build 内执行，同时保留独立手动入�
 
 两种构建模式复用 `.github/actions/setup-rust`，统一从 `rust-lang/rust` 官方 Release API 解析最新稳定版本，由 `dtolnay/rust-toolchain` 安装工具链与目标架构并设置构建日期。仅在 Cargo.toml 与 Cargo.lock 的项目版本不同步时调用 `cargo update`，避免每次初始化都更新索引。ZIP 上传关闭二次压缩；原生 Windows 签名证书在打包结束或失败后清理。
 
-交叉工作流通过带 `GITHUB_TOKEN` 的官方 Release API 查询 LLVM 和 cargo-xwin：`llvm/llvm-project`、`rust-cross/cargo-xwin`。LLVM 下载 Linux X64 工具包（优先 zstd），按 Release API 的 SHA256 校验，支持 1 GiB zstd 解压窗口，解压后将 bin 目录置于 PATH 首位；不访问 `apt.llvm.org`。cargo-xwin 由 `taiki-e/install-action` 下载并校验上游预编译程序，禁用 fallback，避免从源码安装。系统库和签名工具使用 Ubuntu 软件源。
+交叉工作流通过带 `GITHUB_TOKEN` 的官方 Release API 选择最近可用的 LLVM 稳定版。LLVM 下载 Linux X64 工具包（优先 zstd），按 Release API 的 SHA256 校验，支持 1 GiB zstd 解压窗口，解压后将 bin 目录置于 PATH 首位；不访问 `apt.llvm.org`。cargo-xwin 由 `taiki-e/install-action` 选择并校验其支持的最新版 Linux 主机预编译程序，禁用 fallback，避免从源码安装。系统库和签名工具使用 Ubuntu 软件源。
 
 两种构建模式通过共享 Rust 初始化缓存工具链及第三方依赖下载，不缓存工作区源码、`target` 或逐提交 EXE。下载缓存关闭 Swatinem 的自动环境哈希，键只包含宿主与 Cargo.lock 中外部依赖摘要，项目版本和 CPU 变化不产生新下载缓存。交叉工作流在同一 Linux 宿主安装四个 Rust 目标，共用工具链缓存。
 
-`.github/actions/setup-llvm` 为两个平台共用官方 LLVM 安装缓存和 apt 下载缓存。LLVM 仅在未命中时下载、验 SHA256、解压，随后裁剪为两平台共用的编译工具、共享库及 Clang 资源目录；安装验证成功即保存。不缓存 LLVM 调试器、分析工具和开发静态库。系统包先检查 runner 已安装内容，只补缺失项，安装失败时才刷新 apt 索引；Windows 签名工具仅在 Windows 任务安装。apt 下载缓存按 runner 镜像版本和包列表复用。SDK/CRT 由 `cargo xwin cache xwin` 按 cargo-xwin 默认渠道独立准备，缓存按工具版本与目标架构复用，不额外追踪微软新的 VS 大版本。macOS SDK 和 rcodesign 同样在安装后保存。缓存恢复有传输/解压开销，apt 仍需安装；闲置缓存淘汰见上面的部署清理流程。签名证书不进入缓存，项目与依赖每次重新编译。
+`.github/actions/setup-llvm` 为两个平台共用官方 LLVM 安装缓存和 apt 下载缓存。LLVM 仅在未命中时下载、验 SHA256、解压，随后裁剪为两平台共用的编译工具、共享库及 Clang 资源目录；安装验证成功即保存。不缓存 LLVM 调试器、分析工具和开发静态库。系统包先检查 runner 已安装内容，只补缺失项，安装失败时才刷新 apt 索引；Windows 签名工具仅在 Windows 任务安装。apt 下载缓存按 runner 镜像版本和包列表复用。SDK/CRT 由 `cargo xwin cache xwin` 按 cargo-xwin 默认渠道独立准备，缓存按 cargo-xwin 可执行文件 SHA256 与目标架构复用，不额外追踪微软新的 VS 大版本。macOS SDK 和 rcodesign 同样在安装后保存。缓存恢复有传输/解压开销，apt 仍需安装；闲置缓存淘汰见上面的部署清理流程。签名证书不进入缓存，项目与依赖每次重新编译。
 
 macOS 默认从 `joseluisq/macosx-sdks` 社区清单自动选择最新 SDK 并校验摘要（可用仓库变量覆盖），配合官方 LLVM 的 Clang 与 Mach-O LLD，在 Linux 编译 Objective-C 桥接并打包。`packaging/macos/prepare-sdk.py` 校验 SDK 结构；`configure-cross.sh` 为目标配置编译器、归档器及链接器；`package-cross.py` 保持应用身份与 ZIP 布局，生成 PNG-backed ICNS，调用 rcodesign 签名并可选公证/装订。两种构建模式共用 `signing.py`：从 P12 提取公开证书、校验源码中的固定 SHA256 指纹，再生成固定 bundle identifier 与叶证书哈希组成的签名规则；公开 DER 与编译规则只存在于临时目录，成功或失败后均清理，无需纳入 Git。CI 使用 `MACOS_SIGNING_P12_BASE64`／`MACOS_SIGNING_PASSWORD`，发布缺少身份时失败，仅非发布构建允许 ad-hoc。原生 GitHub runner 显式开启临时证书的系统信任以验证自签名，普通本地构建不修改信任；自签名不支持 Apple 公证。其他配置与工具限制见 [Linux macOS 打包](../../packaging/macos/README-cross.md)。
 
