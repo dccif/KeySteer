@@ -839,7 +839,7 @@ fn color_component_wide(
     let mut best_agreement = 0usize;
     for candidate in CANDIDATE_ORDERS {
         wide.order.clear();
-        wide.order.extend_from_slice(component);
+        wide.order.extend(component);
         prepare_order_slice(candidate, placements, graph, &mut wide.order);
         for &vertex in component {
             wide.colors[vertex] = UNCOLORED;
@@ -919,13 +919,13 @@ fn canonicalize_colors_wide(
 
 #[derive(Default)]
 struct InlineColorWorkspace {
-    best: SmallVec<[u32; INLINE_LABELS]>,
-    colors: SmallVec<[u32; INLINE_LABELS]>,
-    order: SmallVec<[usize; INLINE_LABELS]>,
-    occupied: SmallVec<[u64; INLINE_LABELS.div_ceil(64)]>,
-    frontmost: SmallVec<[Option<usize>; INLINE_LABELS]>,
-    classes: SmallVec<[(u32, usize); INLINE_LABELS]>,
-    remap: SmallVec<[u32; INLINE_LABELS]>,
+    best: SmallVec<u32, INLINE_LABELS>,
+    colors: SmallVec<u32, INLINE_LABELS>,
+    order: SmallVec<usize, INLINE_LABELS>,
+    occupied: SmallVec<u64, { INLINE_LABELS.div_ceil(64) }>,
+    frontmost: SmallVec<Option<usize>, INLINE_LABELS>,
+    classes: SmallVec<(u32, usize), INLINE_LABELS>,
+    remap: SmallVec<u32, INLINE_LABELS>,
 }
 
 #[cfg(test)]
@@ -933,7 +933,7 @@ fn color_component(
     graph: &ConflictGraph,
     placements: &[(usize, Rect)],
     component: &[usize],
-) -> (SmallVec<[u32; INLINE_LABELS]>, usize) {
+) -> (SmallVec<u32, INLINE_LABELS>, usize) {
     let mut workspace = InlineColorWorkspace::default();
     let depth = color_component_inline(graph, placements, component, &mut workspace);
     (workspace.best, depth)
@@ -992,10 +992,10 @@ fn prepare_order(
     placements: &[(usize, Rect)],
     graph: &ConflictGraph,
     component: &[usize],
-    order: &mut SmallVec<[usize; INLINE_LABELS]>,
+    order: &mut SmallVec<usize, INLINE_LABELS>,
 ) {
     order.clear();
-    order.extend_from_slice(component);
+    order.extend(component);
     prepare_order_slice(candidate, placements, graph, order);
 }
 
@@ -1089,9 +1089,9 @@ fn first_free_color(occupied: &[u64]) -> usize {
 fn canonicalize_colors(
     component: &[usize],
     colors: &mut [u32],
-    frontmost: &mut SmallVec<[Option<usize>; INLINE_LABELS]>,
-    classes: &mut SmallVec<[(u32, usize); INLINE_LABELS]>,
-    remap: &mut SmallVec<[u32; INLINE_LABELS]>,
+    frontmost: &mut SmallVec<Option<usize>, INLINE_LABELS>,
+    classes: &mut SmallVec<(u32, usize), INLINE_LABELS>,
+    remap: &mut SmallVec<u32, INLINE_LABELS>,
 ) -> usize {
     let max_color = component
         .iter()

@@ -227,7 +227,7 @@ fn refresh_cycle_order(cycle: &mut Vec<WindowId>, windows: &[WindowInfo]) {
 
 #[inline(never)]
 fn refresh_large_cycle_order(cycle: &mut Vec<WindowId>, windows: &[WindowInfo]) {
-    let mut ids: smallvec::SmallVec<[u64; 128]> = windows.iter().map(|w| w.id.0).collect();
+    let mut ids: smallvec::SmallVec<u64, 128> = windows.iter().map(|w| w.id.0).collect();
     cycle.retain(|id| ids.contains(&id.0));
     // The ring is unique. Count only after retaining surviving IDs: equal
     // input lengths do not exclude replacement windows. Inventory duplicates

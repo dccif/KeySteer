@@ -77,7 +77,7 @@ enum Input {
 }
 #[derive(Default)]
 struct InboxState {
-    lanes: SmallVec<[Lane; 4]>,
+    lanes: SmallVec<Lane, 4>,
     ready: VecDeque<usize>,
     terminal: Option<UiScanStatus>,
     finished: bool,

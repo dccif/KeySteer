@@ -589,7 +589,7 @@ impl QueryPlan {
                     );
                     windows
                 });
-                let candidates: smallvec::SmallVec<[(Rect, &str); 8]> = windows
+                let candidates: smallvec::SmallVec<(Rect, &str), 8> = windows
                     .iter()
                     .map(|(_, frame, title)| (*frame, title.as_str()))
                     .collect();

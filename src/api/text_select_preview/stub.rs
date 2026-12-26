@@ -16,7 +16,7 @@ pub(crate) struct Regions {
 
 impl Regions {
     #[inline(always)]
-    pub fn from_groups(_: &[(Rect, SmallVec<[&UiTarget; 2]>)]) -> Self {
+    pub fn from_groups(_: &[(Rect, SmallVec<&UiTarget, 2>)]) -> Self {
         Self::default()
     }
 

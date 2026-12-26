@@ -626,7 +626,7 @@ pub(super) fn send_chord_suspending(
     }
 }
 
-fn live_modifiers(modifiers: &[u16], physical: [u64; 4]) -> smallvec::SmallVec<[u16; 8]> {
+fn live_modifiers(modifiers: &[u16], physical: [u64; 4]) -> smallvec::SmallVec<u16, 8> {
     modifiers
         .iter()
         .copied()

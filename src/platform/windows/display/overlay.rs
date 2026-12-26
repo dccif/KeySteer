@@ -353,7 +353,7 @@ fn scene_for_dpi(scene: &OverlayScene, scale: f64) -> Cow<'_, OverlayScene> {
 }
 
 fn scale_labels(labels: &mut OverlayItems<OverlayLabel>, scale: f64) {
-    let mut styles: SmallVec<[(usize, u64, SharedLabelStyle); 8]> = SmallVec::new();
+    let mut styles: SmallVec<(usize, u64, SharedLabelStyle), 8> = SmallVec::new();
     for label in labels {
         let (rect, effective) = if label.fixed_bounds {
             (label.rect, scale)

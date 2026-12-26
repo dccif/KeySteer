@@ -74,7 +74,7 @@ thread_local! {
 pub(super) struct DisplaySnapshot {
     pub screens: Vec<Screen>,
     /// Borrowed monitor identities from the same enumeration, aligned by index.
-    pub monitors: SmallVec<[isize; 4]>,
+    pub monitors: SmallVec<isize, 4>,
 }
 
 pub fn list_screens() -> Result<Vec<Screen>, String> {

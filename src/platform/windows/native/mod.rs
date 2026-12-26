@@ -709,15 +709,14 @@ pub(crate) fn audio_process_list() -> windows::core::Result<Vec<(u32, u32, Strin
                 }
                 Err(error) => return Err(error),
             }
-            let end = entry
+            let name = entry
                 .szExeFile
-                .iter()
-                .position(|c| *c == 0)
-                .unwrap_or(entry.szExeFile.len());
+                .split_once(|&c| c == 0)
+                .map_or(entry.szExeFile.as_slice(), |(name, _)| name);
             result.push((
                 entry.th32ProcessID,
                 entry.th32ParentProcessID,
-                String::from_utf16_lossy(&entry.szExeFile[..end]),
+                String::from_utf16_lossy(name),
             ));
             next = Process32NextW(snapshot.raw(), &mut entry);
         }

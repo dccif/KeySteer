@@ -159,7 +159,7 @@ pub(super) fn with_application_cycle_order<R>(
     consume: impl FnOnce(&[WindowId]) -> R,
 ) -> R {
     if ring.len() <= APPLICATION_CYCLE_SMALL_LIMIT {
-        let mut ordered: smallvec::SmallVec<[WindowId; 8]> = smallvec::SmallVec::new();
+        let mut ordered: smallvec::SmallVec<WindowId, 8> = smallvec::SmallVec::new();
         for id in ring {
             if ordered.contains(id) {
                 continue;
@@ -205,7 +205,7 @@ fn large_application_cycle_order(
     ring: &[WindowId],
     windows: &[WindowInfo],
     tabs: Option<&TabState>,
-) -> smallvec::SmallVec<[WindowId; 128]> {
+) -> smallvec::SmallVec<WindowId, 128> {
     let mut ordered = smallvec::SmallVec::with_capacity(ring.len());
     for (start, id) in ring.iter().enumerate() {
         if ordered.contains(id) {
@@ -235,11 +235,11 @@ fn append_application_order(
     windows: &[WindowInfo],
     tabs: Option<&TabState>,
     start: usize,
-    mut ordered: smallvec::SmallVec<[WindowId; 128]>,
-) -> smallvec::SmallVec<[WindowId; 128]> {
+    mut ordered: smallvec::SmallVec<WindowId, 128>,
+) -> smallvec::SmallVec<WindowId, 128> {
     // Resolve metadata and group membership once per ring entry. The same
     // large-path algorithm spills scratch storage only above 128 entries.
-    let entries: smallvec::SmallVec<[_; 128]> = ring
+    let entries: smallvec::SmallVec<_, 128> = ring
         .iter()
         .map(|id| {
             let group = tabs.and_then(|state| state.containing(*id));

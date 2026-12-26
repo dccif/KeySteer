@@ -16,7 +16,7 @@ pub(super) enum ProviderEvent {
     ContourDone,
 }
 
-pub(super) type ProviderEvents = SmallVec<[ProviderEvent; 4]>;
+pub(super) type ProviderEvents = SmallVec<ProviderEvent, 4>;
 pub(super) type ReadyOcrBatch = (Duration, Vec<UiTarget>);
 pub(super) type CompletedOcr = (Duration, Result<usize, VisionError>);
 
@@ -294,7 +294,7 @@ pub(super) fn drain_early_ocr_events(
     deferred: &mut ProviderEvents,
     mut context_is_current: impl FnMut() -> bool,
 ) -> bool {
-    let mut ready: SmallVec<[ReadyOcrBatch; 2]> = SmallVec::new();
+    let mut ready: SmallVec<ReadyOcrBatch, 2> = SmallVec::new();
     let mut events = ProviderEvents::new();
     mailbox.drain_into(&mut events);
     for event in events {

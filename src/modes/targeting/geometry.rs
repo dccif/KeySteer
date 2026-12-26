@@ -26,14 +26,14 @@ pub(crate) trait LetterGeometry: Geometry {
 }
 
 pub(crate) struct GridGeometry {
-    layouts: SmallVec<[Layout; 1]>,
+    layouts: SmallVec<Layout, 1>,
 }
 
 impl GridGeometry {
     pub(crate) fn new(base: Layout, layers: &[LayerSettings], max_depth: u32) -> Self {
         // Resolve layer overrides once; uniform layouts stay inline.
         let layouts = if layers.is_empty() {
-            smallvec::smallvec![base]
+            SmallVec::inline([base])
         } else {
             (0..=max_depth.max(1))
                 .map(|depth| {

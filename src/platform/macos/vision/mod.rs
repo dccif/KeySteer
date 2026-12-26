@@ -460,7 +460,7 @@ fn detect_inner(
             MAX_CAPTURE_DIMENSION
         },
     };
-    let mut regions: smallvec::SmallVec<[Rect; 2]> = regions.into_iter().collect();
+    let mut regions: smallvec::SmallVec<Rect, 2> = regions.into_iter().collect();
     priority.sort(&mut regions, |r| *r);
     static PERFORMANCE_CORES: OnceLock<usize> = OnceLock::new();
     let (frame_workers, request_budget) = ocr_concurrency(
@@ -468,7 +468,7 @@ fn detect_inner(
         std::thread::available_parallelism().map_or(2, usize::from),
         *PERFORMANCE_CORES.get_or_init(|| NmkVisionOcrPerformanceCores() as usize),
     );
-    let mut providers = smallvec::SmallVec::<[_; 3]>::new();
+    let mut providers = smallvec::SmallVec::<_, 3>::new();
     for (source, enabled) in [
         (TargetSource::SystemOcr, config.detect_text),
         (TargetSource::NativeRectangles, config.detect_rectangles),
@@ -509,7 +509,7 @@ fn detect_inner(
                                mut contour: Option<
                     &mut crate::platform::common::contour::Workspace,
                 >| {
-                    let mut statuses = smallvec::SmallVec::<[UiScanStatus; 2]>::new();
+                    let mut statuses = smallvec::SmallVec::<UiScanStatus, 2>::new();
                     loop {
                         if let Some(status) =
                             super::scan_workers::interrupt_status(deadline, cancelled())
@@ -621,7 +621,7 @@ fn detect_inner(
                 std::thread::scope(|scope| {
                     let lanes = |index| display_request_lanes(request_budget, frame_workers, index);
                     let consume = &consume;
-                    let mut displays = smallvec::SmallVec::<[_; 2]>::new();
+                    let mut displays = smallvec::SmallVec::<_, 2>::new();
                     for index in 1..frame_workers {
                         let lane_count = lanes(index);
                         if let Ok(worker) = std::thread::Builder::new()
@@ -633,7 +633,7 @@ fn detect_inner(
                             displays.push(worker);
                         }
                     }
-                    let mut statuses = smallvec::SmallVec::<[UiScanStatus; 2]>::new();
+                    let mut statuses = smallvec::SmallVec::<UiScanStatus, 2>::new();
                     statuses.extend(consume(lanes(0), None));
                     for display in displays {
                         statuses.extend(display.join().unwrap_or_else(|_| {
@@ -646,7 +646,7 @@ fn detect_inner(
         });
         providers.push((input, batch));
     }
-    let mut statuses = smallvec::SmallVec::<[UiScanStatus; 4]>::new();
+    let mut statuses = smallvec::SmallVec::<UiScanStatus, 4>::new();
     let mut captures = 0;
     for bounds in regions {
         if let Some(status) = super::scan_workers::interrupt_status(deadline, cancelled()) {

@@ -256,7 +256,7 @@ fn prepare_hint_plan(
         build_visual_layer_plan(&buffer, hint_count, uniform_size, stacked, layers);
         *workspace = Some(buffer);
     } else {
-        let mut buffer = SmallVec::<[(usize, Rect); INLINE_LABELS]>::new();
+        let mut buffer = SmallVec::<(usize, Rect), INLINE_LABELS>::new();
         buffer.extend(placements);
         build_visual_layer_plan(&buffer, hint_count, uniform_size, stacked, layers);
     }

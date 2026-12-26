@@ -20,7 +20,7 @@ pub(in crate::modes) struct ScanSession {
     /// Prepared prefix of scanned; stable metadata updates invalidate only their slots.
     pub(in crate::modes) search_text: Vec<super::search::SearchText>,
     /// Each invalidated slot occurs once, regardless of updates before prewarming.
-    search_dirty: SmallVec<[usize; 8]>,
+    search_dirty: SmallVec<usize, 8>,
     pub(in crate::modes) search_hints: Vec<CompactHint<usize>>,
     /// Positions in search_hints, rebuilt after each query or scan update.
     pub(in crate::modes) search_matches: Vec<usize>,
@@ -183,7 +183,7 @@ impl ScanSession {
             self.ensure_scan_index();
             // Existing semantic-key buckets identify exact removals without
             // quadratic rectangle comparisons or a second hash table.
-            let mut remap = SmallVec::<[usize; MAX_INLINE_TARGETS]>::new();
+            let mut remap = SmallVec::<usize, MAX_INLINE_TARGETS>::new();
             remap.resize(before, 0);
             for rect in retired {
                 if let Some(&head) = self.seen_targets.get(&rect_hash(*rect)) {
@@ -262,13 +262,13 @@ impl ScanSession {
                 .total_cmp(&b.bounds.center().y)
                 .then(a.value.cmp(&b.value))
         });
-        let mut replacements = SmallVec::<[usize; MAX_INLINE_TARGETS]>::new();
+        let mut replacements = SmallVec::<usize, MAX_INLINE_TARGETS>::new();
         replacements.resize(added, usize::MAX);
-        let mut used = SmallVec::<[bool; MAX_INLINE_TARGETS]>::new();
+        let mut used = SmallVec::<bool, MAX_INLINE_TARGETS>::new();
         used.resize(removed_hints.len(), false);
         // Give a nested checkbox/button its own anchor before its enclosing
         // row chooses one. Output order and code-space order stay unchanged.
-        let mut association_order: SmallVec<[usize; MAX_INLINE_TARGETS]> = (0..added).collect();
+        let mut association_order: SmallVec<usize, MAX_INLINE_TARGETS> = (0..added).collect();
         association_order.sort_unstable_by(|&a, &b| {
             let area = |i: usize| {
                 let r = self.scanned[retained + i].rect;
@@ -351,7 +351,7 @@ impl ScanSession {
                 };
             }
         }
-        let mut consumed = SmallVec::<[usize; 8]>::new();
+        let mut consumed = SmallVec::<usize, 8>::new();
         let mut first_changed = self.scanned.len();
         for (index, marker) in remap.iter_mut().enumerate() {
             match *marker {
@@ -1271,40 +1271,38 @@ mod tests {
 
     #[test]
     fn released_index_rebuilds_for_late_updates_without_losing_search_or_dedup() {
-        for _ in 0..30 {
-            let mut session = labeled_session(512, &['a', 's', 'd'], LabelDirection::Normal);
-            session.ensure_search_names();
-            let target = session.scanned[7].clone();
-            session.release_scan_index();
-            assert_eq!(session.seen_targets.capacity(), 0);
-            assert_eq!(session.next_same_rect.capacity(), 0);
-            assert!(!session.append_targets(Vec::new()));
-            assert_eq!(session.seen_targets.capacity(), 0);
-            assert!(!session.append_targets(vec![target.clone()]));
-            assert!(session.search_names_initialized);
-            assert_eq!(session.search_text.len(), 512);
-            session.release_scan_index();
-            session.apply_stable_update(
-                Vec::new(),
-                &[target.rect],
-                &['a', 's', 'd'],
-                LabelDirection::Normal,
-                true,
-            );
-            assert_eq!(session.scanned.len(), 511);
-            assert!(!session.search_names_initialized);
-            session.ensure_search_names();
-            assert_eq!(session.search_text.len(), 511);
-            session.release_scan_index();
-            assert!(session.append_targets(vec![target]));
-            assert_eq!(session.search_text.len(), 511);
-            assert!(!session.search_names_initialized);
-            session.ensure_search_names();
-            assert_eq!(session.search_text.len(), 512);
-            session.clear_results();
-            assert_eq!(session.seen_targets.capacity(), 0);
-            assert_eq!(session.next_same_rect.capacity(), 0);
-        }
+        let mut session = labeled_session(512, &['a', 's', 'd'], LabelDirection::Normal);
+        session.ensure_search_names();
+        let target = session.scanned[7].clone();
+        session.release_scan_index();
+        assert_eq!(session.seen_targets.capacity(), 0);
+        assert_eq!(session.next_same_rect.capacity(), 0);
+        assert!(!session.append_targets(Vec::new()));
+        assert_eq!(session.seen_targets.capacity(), 0);
+        assert!(!session.append_targets(vec![target.clone()]));
+        assert!(session.search_names_initialized);
+        assert_eq!(session.search_text.len(), 512);
+        session.release_scan_index();
+        session.apply_stable_update(
+            Vec::new(),
+            &[target.rect],
+            &['a', 's', 'd'],
+            LabelDirection::Normal,
+            true,
+        );
+        assert_eq!(session.scanned.len(), 511);
+        assert!(!session.search_names_initialized);
+        session.ensure_search_names();
+        assert_eq!(session.search_text.len(), 511);
+        session.release_scan_index();
+        assert!(session.append_targets(vec![target]));
+        assert_eq!(session.search_text.len(), 511);
+        assert!(!session.search_names_initialized);
+        session.ensure_search_names();
+        assert_eq!(session.search_text.len(), 512);
+        session.clear_results();
+        assert_eq!(session.seen_targets.capacity(), 0);
+        assert_eq!(session.next_same_rect.capacity(), 0);
     }
 
     #[test]

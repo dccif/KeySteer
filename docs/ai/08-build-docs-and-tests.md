@@ -6,7 +6,7 @@
 
 ## Rust
 
-最低工具链以 `Cargo.toml` 的 `rust-version` 为准，当前为 1.100.1；本地及 CI 继续跟随最新 stable。Windows 生成绑定与 `windows-core`／`windows-future`／`windows-collections`／`windows-numerics` 必须保持相容的类型版本，不能仅按各辅助包的最新版本单独升级。
+最低工具链以 `Cargo.toml` 的 `rust-version` 为准，当前为 1.101；本地及 CI 继续跟随最新 stable。Windows 生成绑定与 `windows-core`／`windows-future`／`windows-collections`／`windows-numerics` 必须保持相容的类型版本，不能仅按各辅助包的最新版本单独升级。
 
 输入恢复回归通过 `cargo test --lib toggle -- --test-threads=1` 验证普通字符、F1–F24、小键盘、左右修饰键、锁定键及五个鼠标键在会话恢复后不残留为 toggle 同按目标，并确认合成键鼠保持被释放；`cargo test --lib modifier_state -- --test-threads=1` 在所有宿主执行生产 macOS 物理标志解码、重复事件、漏释放与恢复后重新按下。真实休眠／唤醒、锁屏／解锁及第三方重映射兼容仍须各平台实机验收，交叉检查不能代替系统事件投递验证。
 
@@ -114,7 +114,7 @@ Pages 通过 `workflow_call` 在 Build 内执行，同时保留独立手动入�
 
 macOS 默认从 `joseluisq/macosx-sdks` 社区清单自动选择最新 SDK 并校验摘要（可用仓库变量覆盖），配合官方 LLVM 的 Clang 与 Mach-O LLD，在 Linux 编译 Objective-C 桥接并打包。`packaging/macos/prepare-sdk.py` 校验 SDK 结构；`configure-cross.sh` 为目标配置编译器、归档器及链接器；`package-cross.py` 保持应用身份与 ZIP 布局，生成 PNG-backed ICNS，调用 rcodesign 签名并可选公证/装订。两种构建模式共用 `signing.py`：从 P12 提取公开证书、校验源码中的固定 SHA256 指纹，再生成固定 bundle identifier 与叶证书哈希组成的签名规则；公开 DER 与编译规则只存在于临时目录，成功或失败后均清理，无需纳入 Git。CI 使用 `MACOS_SIGNING_P12_BASE64`／`MACOS_SIGNING_PASSWORD`，发布缺少身份时失败，仅非发布构建允许 ad-hoc。原生 GitHub runner 显式开启临时证书的系统信任以验证自签名，普通本地构建不修改信任；自签名不支持 Apple 公证。其他配置与工具限制见 [Linux macOS 打包](../../packaging/macos/README-cross.md)。
 
-Windows x64 固定三个编译级别：兼容版 Rust `target-cpu=x86-64`、C `/clang:-march=x86-64`；AVX2 版两者使用 `x86-64-v3`；AVX-512 版两者使用 `x86-64-v4`。不使用 runner 的 `native`，兼容版遵循工具链的 Windows x64 基线且不要求 AVX／AVX2／AVX-512。Windows ARM64 和 macOS 保持各目标默认 CPU。release 的 O3、fat LTO 和单代码生成单元不变。
+Windows x64 固定三个编译级别：兼容版 Rust `target-cpu=x86-64`、C `/clang:-march=x86-64`；AVX2 版两者使用 `x86-64-v3`；AVX-512 版两者使用 `x86-64-v4`。不使用 runner 的 `native`，兼容版遵循工具链的 Windows x64 基线且不要求 AVX／AVX2／AVX-512。Windows ARM64 和 macOS 保持各目标默认 CPU。release 使用 `trim-paths = "object"` 清理产物中的本机源码路径，显式设置 O3、fat LTO 和单代码生成单元。
 
 网页 `DownloadSection.tsx` 的 Windows x64 默认入口固定选择无后缀 AVX2 版，仅检测 OS／架构，不推断指令集。兼容／AVX-512 在选定 Release 存在对应附件时才显示为手动选项；选包提醒只说明一般用默认版、无法启动尝试兼容版；启动后任意包均可通过「检查更新」自动选择最高支持等级，同版本也可切换，无需手动核对指令集。`latest-release.ts` 按不同文件名尾部隔离六种附件，可选版不能覆盖默认 URL。
 

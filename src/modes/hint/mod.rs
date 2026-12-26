@@ -145,7 +145,7 @@ pub struct HintMode {
     input: Input,
     return_mode: ModeId,
     region: super::scan_region::ScanRegionSession,
-    held_overlap_keys: SmallVec<[Key; 2]>,
+    held_overlap_keys: SmallVec<Key, 2>,
     overlap_cycle: usize,
     /// Source-agnostic visual layers over the merged UIA/Vision Hint list.
     /// Rebuilt at each exponentially batched Partial so overlap input stays hot.
@@ -2783,7 +2783,7 @@ mod tests {
                     .iter_mut()
                     .zip([&b"sz"[..], &b"bbb"[..], &b"ccc"[..]])
             {
-                hint.label = crate::api::hint::HintCode(smallvec::SmallVec::from_slice(code));
+                hint.label = crate::api::hint::HintCode(smallvec::SmallVec::from(code));
             }
             press(&mut mode, &env, "/");
             mode.handle(&ModeEvent::TextChanged("sz".into()), &env.ctx());
@@ -2825,7 +2825,7 @@ mod tests {
                 .iter_mut()
                 .zip([&b"sz"[..], &b"bbb"[..], &b"ccc"[..]])
         {
-            hint.label = crate::api::hint::HintCode(smallvec::SmallVec::from_slice(code));
+            hint.label = crate::api::hint::HintCode(smallvec::SmallVec::from(code));
         }
         press(&mut mode, &env, "/");
         mode.handle(&ModeEvent::TextChanged("sz".into()), &env.ctx());
@@ -3578,10 +3578,8 @@ mod tests {
             vec![target("Save", 0.0), target("Language", 200.0)],
         );
         // Reproduce an existing label colliding with another target's text.
-        mode.session.hints[0].label =
-            crate::api::hint::HintCode(smallvec::SmallVec::from_slice(b"la"));
-        mode.session.hints[1].label =
-            crate::api::hint::HintCode(smallvec::SmallVec::from_slice(b"ka"));
+        mode.session.hints[0].label = crate::api::hint::HintCode(smallvec::SmallVec::from(b"la"));
+        mode.session.hints[1].label = crate::api::hint::HintCode(smallvec::SmallVec::from(b"ka"));
         press(&mut mode, &env, "/");
         for c in ['@', 'l', 'a'] {
             mode.handle(&ModeEvent::TextInserted(c), &env.ctx());
@@ -4002,7 +4000,7 @@ mod tests {
     }
     #[cfg(test)]
     fn rotate_overlapping_labels(labels: &mut [OverlayLabel], cycle: usize) {
-        let placements: SmallVec<[(usize, Rect); INLINE_LABELS]> = labels
+        let placements: SmallVec<(usize, Rect), INLINE_LABELS> = labels
             .iter()
             .enumerate()
             .map(|(index, label)| (index, label.rect))

@@ -5,6 +5,16 @@ outline: 2
 
 # Release notes
 
+## 0.15.9
+
+- Updated to Rust 1.101 and refreshed dependencies.
+- Reduced window numbering work for faster response.
+
+| Performance comparison | Before | After | Improvement |
+| --- | ---: | ---: | ---: |
+| Window number index (23 windows) | 1.98 μs | 0.76 μs | 62% |
+| Digit input and timer check | 35.0 ns | 19.5 ns | 44% |
+
 ## 0.15.8
 
 - Fixed macOS menu bar icon visibility.

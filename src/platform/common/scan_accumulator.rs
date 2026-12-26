@@ -235,7 +235,7 @@ impl ScanAccumulator {
         // Metadata is a same-geometry delta, so OCR arriving after AX enriches
         // the original semantic target rather than creating an extra label.
         if has_text && !self.search_targets.is_empty() {
-            let mut changed = SmallVec::<[usize; 16]>::new();
+            let mut changed = SmallVec::<usize, 16>::new();
             // Grid cells include nearby rows that cannot contain any new text.
             // One conservative batch bound avoids rebuilding those neighbors,
             // without comparing every cached target against every new fragment.
@@ -481,7 +481,7 @@ fn inherit_replaced_names(target: &mut UiTarget, descriptions: &[UiTarget]) {
 struct OcrScratch {
     text: String,
     // Store indices rather than references so overflow capacity can be reused.
-    runs: SmallVec<[usize; 16]>,
+    runs: SmallVec<usize, 16>,
 }
 
 // Rebuild from bounded, original scan evidence, never from previously joined text.

@@ -1,6 +1,6 @@
 use crate::api::text_select_preview as preview;
 use crate::api::{Rect, UiTarget};
-use smallvec::{SmallVec, smallvec};
+use smallvec::SmallVec;
 use std::{ops::Range, sync::Arc};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -84,7 +84,7 @@ impl Frame {
             .fold(0.0, f64::max)
             * 0.9;
         let mut first_active = 0;
-        let mut groups: Vec<(Rect, SmallVec<[&UiTarget; 2]>)> = Vec::new();
+        let mut groups: Vec<(Rect, SmallVec<&UiTarget, 2>)> = Vec::new();
         for line in lines {
             // A later tall row can bridge a gap, so skip only a prefix that
             // cannot connect even with the tallest row in this input.
@@ -117,7 +117,7 @@ impl Frame {
                 groups[index].0 = groups[index].0.union(&line.rect);
                 groups[index].1.push(line);
             } else {
-                groups.push((line.rect, smallvec![line]));
+                groups.push((line.rect, SmallVec::inline([line])));
             }
         }
         groups.sort_by(|a, b| a.0.y.total_cmp(&b.0.y).then(a.0.x.total_cmp(&b.0.x)));

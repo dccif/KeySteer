@@ -219,7 +219,7 @@ impl LabelStyle {
 
 /// UTF-8 overlay text stored inline for common short labels.
 #[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct OverlayText(SmallVec<[u8; 16]>);
+pub struct OverlayText(SmallVec<u8, 16>);
 
 impl OverlayText {
     pub fn as_str(&self) -> &str {
@@ -228,10 +228,10 @@ impl OverlayText {
     pub fn push(&mut self, character: char) {
         let mut encoded = [0; 4];
         self.0
-            .extend_from_slice(character.encode_utf8(&mut encoded).as_bytes());
+            .extend(character.encode_utf8(&mut encoded).as_bytes());
     }
     pub fn push_str(&mut self, text: &str) {
-        self.0.extend_from_slice(text.as_bytes());
+        self.0.extend(text.as_bytes());
     }
     pub fn pop(&mut self) -> Option<char> {
         let character = self.as_str().chars().next_back()?;
@@ -252,12 +252,12 @@ impl OverlayText {
 
 impl From<&str> for OverlayText {
     fn from(value: &str) -> Self {
-        Self(SmallVec::from_slice(value.as_bytes()))
+        Self(SmallVec::from(value.as_bytes()))
     }
 }
 impl From<String> for OverlayText {
     fn from(value: String) -> Self {
-        Self(SmallVec::from_vec(value.into_bytes()))
+        Self(value.into_bytes().into())
     }
 }
 impl From<char> for OverlayText {

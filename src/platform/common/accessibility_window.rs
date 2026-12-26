@@ -19,7 +19,7 @@ pub(crate) fn resolve<L: Lookup>(lookup: &L, hit: L::Node) -> Option<L::Node> {
     fn visit<L: Lookup>(
         lookup: &L,
         node: L::Node,
-        seen: &mut smallvec::SmallVec<[L::Node; 8]>,
+        seen: &mut smallvec::SmallVec<L::Node, 8>,
     ) -> Option<L::Node> {
         if lookup.expired() || seen.len() >= 16 || seen.iter().any(|old| lookup.same(old, &node)) {
             return None;

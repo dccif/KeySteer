@@ -132,7 +132,7 @@ struct ScanSignal {
     local: AtomicBool,
     mailbox: Arc<ProviderMailbox>,
     system_wake: Mutex<Option<mpsc::SyncSender<SystemOcrInput>>>,
-    credit_wakes: Mutex<SmallVec<[Weak<mpsc::Sender<()>>; 2]>>,
+    credit_wakes: Mutex<SmallVec<Weak<mpsc::Sender<()>>, 2>>,
     discovery: Weak<DiscoveryShared>,
 }
 

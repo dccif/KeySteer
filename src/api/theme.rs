@@ -91,35 +91,6 @@ impl ColorValue for CompiledColor {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn compiled_colors_preserve_alpha_theme_and_invalid_value_fallbacks() {
-        for source in [
-            ThemedColor::Both("#00000000".into()),
-            ThemedColor::Both(" #aAbBcC80 ".into()),
-            ThemedColor::PerAppearance {
-                light: "#123456FF".into(),
-                dark: "#ABCDEF40".into(),
-            },
-            ThemedColor::PerAppearance {
-                light: "#11223344".into(),
-                dark: "invalid".into(),
-            },
-            ThemedColor::Both("a€aaaa".into()),
-        ] {
-            let compiled = CompiledColor::from(&source);
-            for appearance in [Appearance::Light, Appearance::Dark] {
-                assert_eq!(compiled.resolve(appearance), source.resolve(appearance));
-            }
-        }
-        assert!(!std::mem::needs_drop::<CompiledColor>());
-        assert!(std::mem::size_of::<Option<CompiledColor>>() <= 12);
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Palette {
     pub appearance: Appearance,
@@ -170,5 +141,34 @@ impl Default for Palette {
             on_accent_alt: Color::rgb(0x08, 0x10, 0x22),
             text: Color::rgb(0xE8, 0xEE, 0xFF),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compiled_colors_preserve_alpha_theme_and_invalid_value_fallbacks() {
+        for source in [
+            ThemedColor::Both("#00000000".into()),
+            ThemedColor::Both(" #aAbBcC80 ".into()),
+            ThemedColor::PerAppearance {
+                light: "#123456FF".into(),
+                dark: "#ABCDEF40".into(),
+            },
+            ThemedColor::PerAppearance {
+                light: "#11223344".into(),
+                dark: "invalid".into(),
+            },
+            ThemedColor::Both("a€aaaa".into()),
+        ] {
+            let compiled = CompiledColor::from(&source);
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                assert_eq!(compiled.resolve(appearance), source.resolve(appearance));
+            }
+        }
+        assert!(!std::mem::needs_drop::<CompiledColor>());
+        assert!(std::mem::size_of::<Option<CompiledColor>>() <= 12);
     }
 }

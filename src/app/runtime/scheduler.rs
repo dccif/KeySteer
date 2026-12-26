@@ -7,7 +7,7 @@ pub(super) struct PointInput {
     pub available: bool,
     pub adjusting: bool,
     pub tap: Option<Key>,
-    pub held: SmallVec<[(Key, Arc<Binding>); 4]>,
+    pub held: SmallVec<(Key, Arc<Binding>), 4>,
 }
 
 /// A pending timer request from a mode.
@@ -140,7 +140,7 @@ impl Engine {
             return Ok(());
         }
         let now = Instant::now();
-        let mut due: SmallVec<[String; 4]> = self
+        let mut due: SmallVec<String, 4> = self
             .scheduler
             .timers
             .iter()

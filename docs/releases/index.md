@@ -5,6 +5,16 @@ outline: 2
 
 # 更新日志 / Release Notes
 
+## 0.15.9
+
+- 升级至 Rust 1.101，并更新依赖。
+- 精简窗口编号输入和标签生成，响应更快。
+
+| 性能对比 / Performance | 优化前 / Before | 优化后 / After | 改善 / Improvement |
+| --- | ---: | ---: | ---: |
+| 窗口编号索引 / Window number index（23 个窗口 / 23 windows） | 1.98 μs | 0.76 μs | 62% |
+| 数字输入与计时判断 / Digit input and timer check | 35.0 ns | 19.5 ns | 44% |
+
 ## 0.15.8
 
 - 修复 macOS 菜单栏图标显示问题。

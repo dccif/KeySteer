@@ -82,7 +82,7 @@ impl Drop for IdleCleanup<'_> {
     }
 }
 // Inline capacity avoids allocation on dual-display scans; it is not a limit.
-type ProcessSlots = SmallVec<[ProcessSlot; 2]>;
+type ProcessSlots = SmallVec<ProcessSlot, 2>;
 #[derive(Default)]
 struct ProcessSlot {
     child: Option<Child>,
@@ -350,8 +350,8 @@ impl Shared {
     }
 
     fn cancel(&self, only: Option<&Arc<Signal>>, stopping: bool) {
-        let mut discarded = SmallVec::<[Task; SOURCES.len()]>::new();
-        let mut active = SmallVec::<[Arc<Signal>; SOURCES.len()]>::new();
+        let mut discarded = SmallVec::<Task, { SOURCES.len() }>::new();
+        let mut active = SmallVec::<Arc<Signal>, { SOURCES.len() }>::new();
         {
             let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
             state.stopping |= stopping;
@@ -397,7 +397,7 @@ pub(crate) struct Batch {
     shared: Arc<Shared>,
     signal: Arc<Signal>,
     events: mpsc::Receiver<Event>,
-    statuses: SmallVec<[(TargetSource, Option<UiScanStatus>); SOURCES.len()]>,
+    statuses: SmallVec<(TargetSource, Option<UiScanStatus>), { SOURCES.len() }>,
     pending: usize,
 }
 fn name(source: TargetSource) -> &'static str {
@@ -439,8 +439,8 @@ impl Workers {
             statuses: SmallVec::new(),
             pending: 0,
         };
-        let mut discarded = SmallVec::<[Task; SOURCES.len()]>::new();
-        let mut replaced = SmallVec::<[Arc<Signal>; SOURCES.len()]>::new();
+        let mut discarded = SmallVec::<Task, { SOURCES.len() }>::new();
+        let mut replaced = SmallVec::<Arc<Signal>, { SOURCES.len() }>::new();
         let mut joins = self.joins.lock().unwrap_or_else(|e| e.into_inner());
         let mut state = self.shared.state.lock().unwrap_or_else(|e| e.into_inner());
         for &source in sources {
@@ -547,7 +547,7 @@ impl Batch {
         mut self,
         deadline: Instant,
         cancelled: impl Fn() -> bool,
-    ) -> SmallVec<[UiScanStatus; SOURCES.len()]> {
+    ) -> SmallVec<UiScanStatus, { SOURCES.len() }> {
         while self.pending != 0 {
             if cancelled() || self.signal.cancelled.load(Ordering::Acquire) {
                 self.finish_pending(UiScanStatus::ContextChanged);

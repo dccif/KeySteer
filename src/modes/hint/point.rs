@@ -21,8 +21,8 @@ pub(super) struct Inspection {
     movement: crate::modes::NormalMode,
     pub point: Point,
     /// Selection identity and original geometry, retained only for this query.
-    pub members: SmallVec<[(usize, Rect); 8]>,
-    pub colors: SmallVec<[crate::api::point_sample::SampledColor; 8]>,
+    pub members: SmallVec<(usize, Rect), 8>,
+    pub colors: SmallVec<crate::api::point_sample::SampledColor, 8>,
     colors_remaining: usize,
     pending_request: Option<Request>,
     pending_member: Option<usize>,

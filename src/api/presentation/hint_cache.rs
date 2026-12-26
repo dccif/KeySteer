@@ -73,7 +73,7 @@ pub(crate) struct WideVisualLayerWorkspace {
 // rebuild; deep components use 32 bits for each layer and component depth.
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum LayerStorage {
-    Compact(SmallVec<[u16; INLINE_LABELS]>),
+    Compact(SmallVec<u16, INLINE_LABELS>),
     Wide(Vec<u32>),
     Deep(Vec<u64>),
 }

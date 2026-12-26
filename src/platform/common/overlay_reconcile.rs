@@ -34,7 +34,7 @@ pub(crate) fn matched_previous_indices(
     previous: &[OverlayLabel],
     current: &[OverlayLabel],
     old_count: usize,
-) -> SmallVec<[Option<usize>; 128]> {
+) -> SmallVec<Option<usize>, 128> {
     let mut matched = SmallVec::new();
     matched.resize(current.len(), None);
     let previous_limit = previous.len().min(old_count);
@@ -60,7 +60,7 @@ pub(crate) fn matched_previous_indices(
     }
 
     matched.fill(None);
-    let mut previous_by_identity: HashMap<LabelIdentity<'_>, SmallVec<[usize; 2]>> =
+    let mut previous_by_identity: HashMap<LabelIdentity<'_>, SmallVec<usize, 2>> =
         HashMap::with_capacity(previous_limit);
     for (index, label) in previous.iter().take(previous_limit).enumerate() {
         previous_by_identity
@@ -116,7 +116,7 @@ pub(crate) fn reorder_matched_slots<T>(slots: &mut [T], matches: &[Option<usize>
         return;
     }
 
-    let mut old_at_position: SmallVec<[usize; 128]> = (0..slots.len()).collect();
+    let mut old_at_position: SmallVec<usize, 128> = (0..slots.len()).collect();
     let mut position_of_old = old_at_position.clone();
     for (target, previous) in matches.iter().enumerate().skip(first_moved) {
         let Some(previous) = *previous else {

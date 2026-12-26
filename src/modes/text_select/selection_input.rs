@@ -72,9 +72,9 @@ pub(super) fn consume(
     selection: &mut Selection,
     count: usize,
     finish: bool,
-) -> SmallVec<[NumberSelection; 8]> {
+) -> SmallVec<NumberSelection, 8> {
     let mut numbers = SmallVec::new();
-    let mut removed: SmallVec<[Range<usize>; 8]> = SmallVec::new();
+    let mut removed: SmallVec<Range<usize>, 8> = SmallVec::new();
     for term in query.split_whitespace() {
         let Some(span) = query.substr_range(term) else {
             continue;

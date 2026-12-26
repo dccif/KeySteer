@@ -85,7 +85,7 @@ pub struct Settings {
 /// A tiny key-owned map optimized for the usual one-to-four held gestures.
 /// Linear lookup is faster than a tree at this size and avoids node allocation.
 struct SmallKeyMap<T> {
-    entries: SmallVec<[(Key, T); 4]>,
+    entries: SmallVec<(Key, T), 4>,
 }
 
 impl<T> Default for SmallKeyMap<T> {
@@ -340,10 +340,10 @@ pub struct NormalMode {
 
     /// Each action retains its key and direction, including several movement
     /// directions bound to one physical key by a sequence.
-    moving: SmallVec<[(Key, Direction); 4]>,
+    moving: SmallVec<(Key, Direction), 4>,
     /// Scroll gestures currently held. A sequence can bind several scroll
     /// directions/amounts to one key, so each action retains its own identity.
-    scrolling: SmallVec<[(Key, Direction, ScrollAmount); 4]>,
+    scrolling: SmallVec<(Key, Direction, ScrollAmount), 4>,
     /// Speed modifiers currently held.
     speeds: SmallKeyMap<Speed>,
     /// The optional speed modifier selected by a point-and-toggle binding.

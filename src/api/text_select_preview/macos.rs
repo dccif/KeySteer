@@ -21,7 +21,7 @@ struct Region {
 pub(crate) struct Regions(Option<Vec<Option<Region>>>);
 
 impl Regions {
-    pub fn from_groups(groups: &[(Rect, SmallVec<[&UiTarget; 2]>)]) -> Self {
+    pub fn from_groups(groups: &[(Rect, SmallVec<&UiTarget, 2>)]) -> Self {
         Self(
             groups
                 .iter()

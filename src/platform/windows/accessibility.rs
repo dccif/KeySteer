@@ -47,8 +47,8 @@ use crate::platform::common::spatial_index::NativeTargetDeduper;
 use crate::support::worker::WorkerJoin;
 
 const MAX_SCAN_WINDOWS: usize = 16;
-type InlineScanWindows = SmallVec<[ScanWindow; MAX_SCAN_WINDOWS]>;
-type InlineOccluders = SmallVec<[Rect; MAX_SCAN_WINDOWS]>;
+type InlineScanWindows = SmallVec<ScanWindow, MAX_SCAN_WINDOWS>;
+type InlineOccluders = SmallVec<Rect, MAX_SCAN_WINDOWS>;
 const MIN_SCAN_TIMEOUT_MS: u64 = 250;
 const MAX_SCAN_TIMEOUT_MS: u64 = 30_000;
 const UIA_SHUTDOWN_WAIT: Duration = Duration::from_secs(2);
@@ -430,7 +430,7 @@ enum CachedDescendants {
     },
     Tree {
         pending: Option<IUIAutomationElement>,
-        parents: SmallVec<[(IUIAutomationElementArray, i32, i32); 8]>,
+        parents: SmallVec<(IUIAutomationElementArray, i32, i32), 8>,
     },
 }
 
@@ -855,7 +855,7 @@ pub(super) fn test_scan_plan(request: UiScanRequest) -> Arc<WindowsScanPlan> {
         target_bounds: bounds,
         activate: false,
         scan_bounds: bounds,
-        windows: SmallVec::from_slice(&[ScanWindow {
+        windows: SmallVec::inline([ScanWindow {
             hwnd: 0,
             bounds,
             occluder_end: 0,
@@ -1116,7 +1116,7 @@ fn window_under_pointer_with_shell_filter(
 }
 
 thread_local! {
-    static MONITOR_COLLECTOR: RefCell<SmallVec<[HMONITOR; 4]>> = RefCell::new(SmallVec::new());
+    static MONITOR_COLLECTOR: RefCell<SmallVec<HMONITOR, 4>> = const { RefCell::new(SmallVec::new()) };
     static THREAD_WINDOW_COLLECTOR: RefCell<Option<ThreadWindowCollector>> = const { RefCell::new(None) };
     static Z_ORDER_COLLECTOR: RefCell<Option<ZOrderCollector>> = const { RefCell::new(None) };
     static POINT_WINDOW_COLLECTOR: RefCell<Option<PointWindowCollector>> = const { RefCell::new(None) };
@@ -1132,7 +1132,7 @@ extern "system" fn collect_monitor(
     BOOL(1)
 }
 
-fn monitors_intersecting(hwnd: HWND) -> Result<SmallVec<[HMONITOR; 4]>, String> {
+fn monitors_intersecting(hwnd: HWND) -> Result<SmallVec<HMONITOR, 4>, String> {
     let Some(bounds) = window_bounds(hwnd) else {
         return Ok(SmallVec::new());
     };
@@ -1163,8 +1163,8 @@ fn popup_relationship_is_scannable(
 
 struct ThreadWindowCollector {
     foreground: HWND,
-    foreground_monitors: SmallVec<[HMONITOR; 4]>,
-    windows: SmallVec<[HWND; MAX_SCAN_WINDOWS]>,
+    foreground_monitors: SmallVec<HMONITOR, 4>,
+    windows: SmallVec<HWND, MAX_SCAN_WINDOWS>,
 }
 
 extern "system" fn collect_thread_window(hwnd: HWND, _data: LPARAM) -> BOOL {
@@ -1200,7 +1200,7 @@ extern "system" fn collect_thread_window(hwnd: HWND, _data: LPARAM) -> BOOL {
 
 fn foreground_and_popup_windows(
     foreground: HWND,
-) -> Result<SmallVec<[HWND; MAX_SCAN_WINDOWS]>, String> {
+) -> Result<SmallVec<HWND, MAX_SCAN_WINDOWS>, String> {
     let mut windows = SmallVec::new();
     windows.push(foreground);
     let collector = ThreadWindowCollector {
@@ -1227,10 +1227,10 @@ fn foreground_and_popup_windows(
 }
 
 struct ZOrderCollector {
-    candidates: SmallVec<[HWND; MAX_SCAN_WINDOWS]>,
+    candidates: SmallVec<HWND, MAX_SCAN_WINDOWS>,
     full_screen: bool,
     scan_bounds: Rect,
-    screen_bounds: SmallVec<[Rect; 4]>,
+    screen_bounds: SmallVec<Rect, 4>,
     own_process_id: u32,
     scan_windows: InlineScanWindows,
     occluders: InlineOccluders,
@@ -1308,7 +1308,7 @@ fn scan_windows_in_z_order(
         candidates,
         full_screen,
         scan_bounds,
-        screen_bounds: SmallVec::from_slice(screen_bounds),
+        screen_bounds: SmallVec::from(screen_bounds),
         own_process_id: std::process::id(),
         scan_windows: SmallVec::new(),
         occluders: SmallVec::new(),
@@ -2510,17 +2510,17 @@ mod tests {
         });
         assert!(plan.target_center_is_visible(&item));
         let plan = Arc::get_mut(&mut plan).expect("test owns the only plan reference");
-        plan.occluders = SmallVec::from_slice(&[Rect::new(30.0, 25.0, 20.0, 20.0)]);
+        plan.occluders = SmallVec::inline([Rect::new(30.0, 25.0, 20.0, 20.0)]);
         plan.windows[0].occluder_end = 1;
         assert!(!plan.target_center_is_visible(&item));
-        plan.occluders = SmallVec::from_slice(&[Rect::new(0.0, 0.0, 20.0, 20.0)]);
+        plan.occluders = SmallVec::inline([Rect::new(0.0, 0.0, 20.0, 20.0)]);
         assert!(plan.target_center_is_visible(&item));
     }
 
     #[test]
     fn common_window_and_occluder_snapshot_stays_inline() {
-        let mut windows = SmallVec::<[ScanWindow; MAX_SCAN_WINDOWS]>::new();
-        let mut occluders = SmallVec::<[Rect; MAX_SCAN_WINDOWS]>::new();
+        let mut windows = SmallVec::<ScanWindow, MAX_SCAN_WINDOWS>::new();
+        let mut occluders = SmallVec::<Rect, MAX_SCAN_WINDOWS>::new();
         for index in 0..MAX_SCAN_WINDOWS {
             let bounds = Rect::new(index as f64, 0.0, 100.0, 100.0);
             windows.push(ScanWindow {

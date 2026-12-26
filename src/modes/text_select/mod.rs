@@ -169,9 +169,7 @@ impl TextSelectMode {
                     number.clear();
                     let _ = write!(number, "{}", index + 1);
                     labeling::CompactHint {
-                        label: labeling::HintCode(smallvec::SmallVec::from_slice(
-                            number.as_bytes(),
-                        )),
+                        label: labeling::HintCode(smallvec::SmallVec::from(number.as_bytes())),
                         bounds: Rect::default(),
                         value: index,
                     }
@@ -775,7 +773,7 @@ impl TextSelectMode {
 
     fn filter_refined(&mut self, budget: usize) {
         let query = self.search.search_query.to_lowercase();
-        let terms: smallvec::SmallVec<[&str; 8]> = query
+        let terms: smallvec::SmallVec<&str, 8> = query
             .split_whitespace()
             .filter(|term| !selection_input::numeric_term(term))
             .collect();

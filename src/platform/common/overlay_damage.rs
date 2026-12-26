@@ -65,7 +65,7 @@ pub(crate) fn damage(
     previous: &OverlayScene,
     next: &OverlayScene,
     area: Rect,
-) -> SmallVec<[Rect; 8]> {
+) -> SmallVec<Rect, 8> {
     let mut regions = SmallVec::new();
     let old_omitted = previous
         .retained
@@ -114,7 +114,7 @@ pub(crate) fn damage(
     regions
 }
 
-fn add_region(regions: &mut SmallVec<[Rect; 8]>, rect: Rect, area: Rect) {
+fn add_region(regions: &mut SmallVec<Rect, 8>, rect: Rect, area: Rect) {
     let Some(mut rect) = rect.intersect(&area) else {
         return;
     };

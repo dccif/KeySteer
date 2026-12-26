@@ -20,7 +20,7 @@ pub(super) struct ScanSession {
 }
 struct SessionState {
     remaining: usize,
-    statuses: SmallVec<[UiScanStatus; 2]>,
+    statuses: SmallVec<UiScanStatus, 2>,
     finished: bool,
 }
 impl ScanSession {

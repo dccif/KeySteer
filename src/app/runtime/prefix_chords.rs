@@ -10,7 +10,7 @@ pub(super) struct PendingChord {
     resolved: ResolvedBinding,
     continuations: Arc<[ChordContinuation]>,
     passthrough: bool,
-    forwarded_modifiers: SmallVec<[Key; 4]>,
+    forwarded_modifiers: SmallVec<Key, 4>,
 }
 
 impl Engine {
@@ -41,7 +41,7 @@ impl Engine {
             return false;
         }
 
-        let mut completed: SmallVec<[Key; 8]> = self.input.pressed.iter().cloned().collect();
+        let mut completed: SmallVec<Key, 8> = self.input.pressed.iter().cloned().collect();
         for key in candidate.chord.keys() {
             if !completed
                 .iter()
@@ -154,7 +154,7 @@ impl Engine {
     ) -> Result<(), String> {
         // Already-forwarded modifiers still physically held must not receive a
         // synthetic Up. Recreate only original modifiers that have since lifted.
-        let mut keys: SmallVec<[Key; 8]> = pending
+        let mut keys: SmallVec<Key, 8> = pending
             .forwarded_modifiers
             .into_iter()
             .filter(|key| !self.input.pressed.contains(key))

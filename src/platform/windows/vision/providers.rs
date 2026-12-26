@@ -13,7 +13,7 @@ pub(super) struct CapturedFrame {
 
 #[derive(Default)]
 pub(super) struct CaptureResources {
-    frames: SmallVec<[CapturedFrame; 2]>,
+    frames: SmallVec<CapturedFrame, 2>,
     bitmap: Option<BitmapResources>,
 }
 struct BitmapResources {
@@ -185,7 +185,7 @@ fn run_scan_inner(
         .sort(&mut geometries, |g| g.desktop_bounds);
     let parallelism =
         std::thread::available_parallelism().map_or(MAX_SYSTEM_OCR_IN_FLIGHT, usize::from);
-    let tiles: SmallVec<[_; 2]> = geometries
+    let tiles: SmallVec<_, 2> = geometries
         .iter()
         .map(|geometry| {
             let layout = SystemOcrLayout::new(
@@ -341,7 +341,7 @@ fn run_scan_inner(
     // Geometry, the thread-bound DIB and the WinRT apartment are prepared
     // while the renderer is independently hiding its tree. No desktop pixels
     // are read before the hidden ACK.
-    let mut frames = SmallVec::<[CapturedFrame; 2]>::new();
+    let mut frames = SmallVec::<CapturedFrame, 2>::new();
     resources.frames.retain(|old| {
         geometries.iter().any(|geometry| {
             old.geometry.width == geometry.width && old.geometry.height == geometry.height
@@ -457,7 +457,7 @@ fn run_scan_inner(
             }
             contour_attempted = true;
             if detect_contours {
-                let mut images = SmallVec::<[ContourInput; 2]>::new();
+                let mut images = SmallVec::<ContourInput, 2>::new();
                 for frame in &frames {
                     if let Some(image) = contour_input_from_bgra_with_progress(
                         frame.capture.pixels(),
@@ -610,8 +610,8 @@ fn run_scan_inner(
             }
         }
         provider_mailbox.drain_into(&mut events);
-        let mut ocr_ready: SmallVec<[ReadyOcrBatch; 2]> = SmallVec::new();
-        let mut ocr_done: SmallVec<[CompletedOcr; 2]> = SmallVec::new();
+        let mut ocr_ready: SmallVec<ReadyOcrBatch, 2> = SmallVec::new();
+        let mut ocr_done: SmallVec<CompletedOcr, 2> = SmallVec::new();
         for event in events {
             match event {
                 ProviderEvent::ContourBatch(targets) => {

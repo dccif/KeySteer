@@ -66,7 +66,7 @@ use crate::api::geometry::Rect;
 use smallvec::SmallVec;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct HintCode(pub(crate) SmallVec<[u8; 8]>);
+pub struct HintCode(pub(crate) SmallVec<u8, 8>);
 
 impl HintCode {
     pub(crate) fn as_str(&self) -> &str {
@@ -414,14 +414,11 @@ mod tests {
         for direction in [LabelDirection::Normal, LabelDirection::Reverse] {
             for count in [1, 2, 9, 40, 200, 900] {
                 let hints = assign_labels(count, &chars("asdfghjkl"), direction).unwrap();
-                let labels = labels_of(&hints);
-                let unique: std::collections::BTreeSet<_> = labels.iter().collect();
-                assert_eq!(unique.len(), count);
-                for left in &labels {
-                    for right in &labels {
-                        assert!(left == right || !right.starts_with(left));
-                    }
-                }
+                let mut labels = labels_of(&hints);
+                assert_eq!(labels.len(), count);
+                labels.sort_unstable();
+                // Equal labels and all extensions of a prefix are adjacent after sorting.
+                assert!(labels.windows(2).all(|pair| !pair[1].starts_with(pair[0])));
             }
         }
     }
@@ -439,36 +436,23 @@ mod tests {
     #[test]
     fn compact_assignment_reuses_label_capacity_and_preserves_sequences() {
         let alphabet = chars("asdfghjkl");
-        let source = targets(25);
-        let mut output = Vec::new();
+        let mut output = assign_labels(25, &alphabet, LabelDirection::Normal).unwrap();
+        let expected: Vec<_> = output
+            .iter()
+            .map(|h| (h.label.clone(), h.label.0.capacity()))
+            .collect();
         assign_compact_into(
             &mut output,
-            source.iter().copied(),
+            targets(25).into_iter(),
             &alphabet,
             LabelDirection::Normal,
         )
         .unwrap();
-        let capacities: Vec<_> = output.iter().map(|hint| hint.label.0.capacity()).collect();
-        let expected = labels_of(&output)
-            .into_iter()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-
-        assign_compact_into(
-            &mut output,
-            source.iter().copied(),
-            &alphabet,
-            LabelDirection::Normal,
-        )
-        .unwrap();
-        assert_eq!(
-            output
-                .iter()
-                .map(|hint| hint.label.0.capacity())
-                .collect::<Vec<_>>(),
-            capacities
-        );
-        assert_eq!(labels_of(&output), expected);
+        assert_eq!(output.len(), expected.len());
+        for (hint, (label, capacity)) in output.iter().zip(expected) {
+            assert_eq!(hint.label, label);
+            assert_eq!(hint.label.0.capacity(), capacity);
+        }
     }
 
     #[test]

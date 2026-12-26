@@ -27,7 +27,7 @@ extern "C" fn report_audio_error(message: *const c_char) {
     }
     // SAFETY: the bridge supplies a NUL-terminated diagnostic valid for this
     // synchronous call on the controller owner thread; no pointer is retained.
-    let message = unsafe { CStr::from_ptr(message) }.to_string_lossy();
+    let message = unsafe { CStr::from_ptr(message) }.display();
     crate::report_error!("audio", "{message}");
 }
 
@@ -75,11 +75,10 @@ impl AudioController {
                 message.len(),
             )
         };
-        let end = message
-            .iter()
-            .position(|b| *b == 0)
-            .unwrap_or(message.len());
-        let message = String::from_utf8_lossy(&message[..end]).into_owned();
+        let message = message
+            .split_once(|&b| b == 0)
+            .map_or(message.as_slice(), |(text, _)| text);
+        let message = String::from_utf8_lossy(message).into_owned();
         if ok { Ok(message) } else { Err(message) }
     }
 }

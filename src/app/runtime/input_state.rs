@@ -5,7 +5,7 @@ use super::*;
 
 pub(super) enum MappedChordKeys<'a> {
     Compiled(&'a [Key]),
-    Filtered(SmallVec<[Key; 8]>),
+    Filtered(SmallVec<Key, 8>),
 }
 
 impl MappedChordKeys<'_> {
@@ -45,7 +45,7 @@ impl DragAutoRelease {
     }
 }
 
-pub(super) type TargetBuffer = SmallVec<[InputTarget; 8]>;
+pub(super) type TargetBuffer = SmallVec<InputTarget, 8>;
 
 /// Inputs owned by `press`/`toggle` are a tiny sorted set in practice. Keeping
 /// the common case inline avoids one tree-node allocation per held target.
@@ -96,7 +96,7 @@ impl LatchedTargets {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct DefaultToggleKeys(SmallVec<[(Key, bool); 2]>);
+pub(super) struct DefaultToggleKeys(SmallVec<(Key, bool), 2>);
 
 impl DefaultToggleKeys {
     pub(super) fn insert(&mut self, key: Key, used: bool) -> Option<bool> {
@@ -165,7 +165,7 @@ pub(super) struct ActiveGesture {
 /// This is visual state only; pending and latched mouse-button ownership stays
 /// in the Engine input state rather than in the decoration.
 #[derive(Debug, Default)]
-pub(super) struct ActiveClickIndicators(SmallVec<[(Key, Button); 2]>);
+pub(super) struct ActiveClickIndicators(SmallVec<(Key, Button), 2>);
 
 impl ActiveClickIndicators {
     pub(super) fn activate(&mut self, key: Key, button: Button) {
@@ -311,9 +311,9 @@ impl<T> IntoIterator for KeyMap<T> {
 #[derive(Debug, Default)]
 pub(super) struct InputState {
     window_temporary_transition: Option<bool>,
-    pub(super) pending_chords: SmallVec<[super::prefix_chords::PendingChord; 2]>,
+    pub(super) pending_chords: SmallVec<super::prefix_chords::PendingChord, 2>,
     pub(super) pressed: PressedKeys,
-    pub(super) temporary_entry_keys: SmallVec<[Key; 8]>,
+    pub(super) temporary_entry_keys: SmallVec<Key, 8>,
     pub(super) key_dispositions: KeyMap<KeyDisposition>,
     // Physical edges consumed to replay an interrupted prefix before this key.
     pub(super) replayed_keys: PressedKeys,
@@ -321,7 +321,7 @@ pub(super) struct InputState {
     pub(super) active_click_indicators: ActiveClickIndicators,
     pub(super) latched: LatchedTargets,
     pub(super) active_default_toggles: DefaultToggleKeys,
-    pub(super) pending_long_press_toggles: SmallVec<[PendingLongPressToggle; 4]>,
+    pub(super) pending_long_press_toggles: SmallVec<PendingLongPressToggle, 4>,
     pub(super) drag_auto_release: DragAutoRelease,
 }
 
@@ -559,7 +559,7 @@ impl Engine {
         backend.cancel_point_sample();
     }
 
-    fn prompt_pressed(&self, activation: &Key) -> SmallVec<[Key; 8]> {
+    fn prompt_pressed(&self, activation: &Key) -> SmallVec<Key, 8> {
         self.input
             .pressed
             .iter()
@@ -1322,7 +1322,7 @@ impl Engine {
             && self.key_may_change_temporary_mode(&input.key)
             && !self.temporary_trigger_active::<false>(&self.registry.active, &self.input.pressed)
         {
-            let released: SmallVec<[(Key, ActiveGesture); 4]> = self
+            let released: SmallVec<(Key, ActiveGesture), 4> = self
                 .input
                 .active_gestures
                 .iter()
@@ -1986,10 +1986,10 @@ impl Engine {
     pub(super) fn prepare_mapped_chord<'a>(
         &self,
         chord: &'a KeyChord,
-    ) -> (MappedChordKeys<'a>, SmallVec<[Key; 8]>) {
+    ) -> (MappedChordKeys<'a>, SmallVec<Key, 8>) {
         // Only native-visible physical modifiers can leak into the target.
         // Explicit press/toggle latches intentionally remain active.
-        let physical_modifiers: SmallVec<[&Key; 8]> = self
+        let physical_modifiers: SmallVec<&Key, 8> = self
             .input
             .pressed
             .iter()
@@ -1999,7 +1999,7 @@ impl Engine {
                         || self.input.replayed_keys.contains(key))
             })
             .collect();
-        let suspended: SmallVec<[Key; 8]> = physical_modifiers
+        let suspended: SmallVec<Key, 8> = physical_modifiers
             .iter()
             .copied()
             .filter(|key| {
@@ -2086,7 +2086,7 @@ impl Engine {
         &self,
         mode: &ModeId,
         pressed: &[Key],
-    ) -> SmallVec<[Key; 8]> {
+    ) -> SmallVec<Key, 8> {
         let chords = self.registry.temporary_chords(mode).unwrap_or_default();
         pressed
             .iter()
@@ -2182,7 +2182,7 @@ impl Engine {
         // A produced character is already the result of the OS layout. Its
         // producer modifiers are not part of a literal character binding.
         // Keep the real input.key for disposition and held-action release.
-        let mut retained: SmallVec<[Key; 8]>;
+        let mut retained: SmallVec<Key, 8>;
         let literal = if let Some(chords) = self.registry.temporary_chords(&self.registry.active) {
             retained = SmallVec::new();
             retained.extend(

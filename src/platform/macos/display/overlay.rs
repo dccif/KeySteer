@@ -173,7 +173,7 @@ impl Overlay {
     }
 }
 
-fn display_areas(clip: Option<Rect>, screens: &[Screen]) -> SmallVec<[Rect; 4]> {
+fn display_areas(clip: Option<Rect>, screens: &[Screen]) -> SmallVec<Rect, 4> {
     screens
         .iter()
         .filter_map(|screen| {
@@ -233,7 +233,7 @@ struct PrefixOffset {
 struct LabelTextMetrics {
     width: f32,
     query_end: f32,
-    prefix_offsets: SmallVec<[PrefixOffset; 4]>,
+    prefix_offsets: SmallVec<PrefixOffset, 4>,
 }
 
 impl LabelTextMetrics {
@@ -773,7 +773,7 @@ impl WindowContent {
         &mut self,
         previous: &[OverlayLabel],
         current: &[OverlayLabel],
-    ) -> SmallVec<[Option<usize>; 128]> {
+    ) -> SmallVec<Option<usize>, 128> {
         let old_count = self.labels.len();
         let previous_indices = matched_previous_indices(previous, current, old_count);
         self.ensure_labels(current.len());

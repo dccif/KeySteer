@@ -52,7 +52,7 @@ pub struct DisplayFrameClock {
     owner_thread: u32,
     shared: Arc<Shared>,
     display_target: DisplayTargetCache,
-    monitors: SmallVec<[isize; 4]>,
+    monitors: SmallVec<isize, 4>,
     pointer: Cell<Option<Point>>,
     selected_monitor: Cell<isize>,
     worker: Option<WorkerJoin>,
@@ -171,7 +171,7 @@ impl DisplayFrameClock {
         self.display_target
             .replace(screens.iter().map(|screen| screen.bounds));
         self.monitors.clear();
-        self.monitors.extend_from_slice(monitors);
+        self.monitors.extend(monitors);
         self.publish_target(true);
     }
 

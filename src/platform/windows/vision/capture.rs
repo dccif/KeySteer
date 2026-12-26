@@ -7,12 +7,12 @@ use crate::platform::common::contour::input::Input as ContourInput;
 pub(super) fn capture_geometries(
     request: &crate::api::command::UiScanRequest,
     bounds: Rect,
-) -> Result<SmallVec<[CaptureGeometry; 2]>, String> {
-    let regions: SmallVec<[Rect; 2]> =
+) -> Result<SmallVec<CaptureGeometry, 2>, String> {
+    let regions: SmallVec<Rect, 2> =
         if request.scope == crate::api::UiScanScope::All && !request.screen_bounds.is_empty() {
             request.capture_regions().collect()
         } else {
-            smallvec::smallvec![bounds]
+            SmallVec::inline([bounds])
         };
     if regions.is_empty() {
         return Err("visual capture has no display intersection".into());

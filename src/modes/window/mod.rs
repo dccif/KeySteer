@@ -32,7 +32,7 @@ const NUMBER_TIMER: &str = "window_number";
 const INVENTORY_TIMER: &str = "window_inventory";
 
 // Keep the single-digit multi-selection range inline; larger selections still grow.
-type OwnedWindowTargets = smallvec::SmallVec<[WindowId; 9]>;
+type OwnedWindowTargets = smallvec::SmallVec<WindowId, 9>;
 
 #[derive(Clone, Debug)]
 pub struct Settings {

@@ -16,8 +16,8 @@ use crate::api::{
 pub(crate) struct TargetingSession {
     pub(crate) default_cursor_follow_selection: bool,
     pub(crate) cursor_follow_selection: bool,
-    pub(crate) stack: SmallVec<[Rect; 12]>,
-    pub(crate) path: SmallVec<[usize; 12]>,
+    pub(crate) stack: SmallVec<Rect, 12>,
+    pub(crate) path: SmallVec<usize, 12>,
     pub(crate) terminal: bool,
     pub(crate) finished: bool,
     pub(crate) lifecycle: TargetingLifecycle,

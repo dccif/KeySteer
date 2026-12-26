@@ -261,7 +261,7 @@ impl Engine {
             .scan_owners
             .iter()
             .filter_map(|(&id, candidate)| (candidate == owner).then_some(id))
-            .collect::<SmallVec<[u64; 1]>>();
+            .collect::<SmallVec<u64, 1>>();
         let mut errors = crate::support::errors::ErrorBundle::default();
         for id in ids {
             self.scan_owners.remove(&id);
@@ -279,7 +279,7 @@ impl Engine {
             .scan_owners
             .keys()
             .copied()
-            .collect::<SmallVec<[u64; 2]>>();
+            .collect::<SmallVec<u64, 2>>();
         self.scan_owners.clear();
         let mut errors = crate::support::errors::ErrorBundle::default();
         for id in ids {

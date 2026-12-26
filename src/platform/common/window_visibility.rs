@@ -30,7 +30,7 @@ fn unoccluded_part(rect: Rect, bounds: Rect, occluders: &[Rect]) -> Option<Rect>
     {
         return Some(rect);
     }
-    let mut pieces = smallvec::SmallVec::<[Rect; 8]>::from_slice(&[rect]);
+    let mut pieces = smallvec::SmallVec::<Rect, 8>::inline([rect]);
     for cover in occluders {
         for index in (0..pieces.len()).rev() {
             let part = pieces[index];

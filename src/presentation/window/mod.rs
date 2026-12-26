@@ -1,5 +1,5 @@
 //! Central window identity cards, selection and BSP region composition.
-use crate::api::overlay::{Color, OverlayLabel};
+use crate::api::overlay::{Color, OverlayLabel, OverlayText};
 use crate::api::presentation::WindowView;
 use crate::api::window_layout::placed_rect;
 use crate::api::{HostContext, OverlayScene, OverlayShape, Rect};
@@ -416,7 +416,8 @@ impl WindowView<'_> {
         for ((window, footprint), lines) in windows.iter().zip(&positions).zip(&lines) {
             *next_group += 1;
             let group = *next_group;
-            let text = self.numbers[&window.id].to_string();
+            let mut digits = std::fmt::NumBuffer::default();
+            let text = self.numbers[&window.id].format_into(&mut digits);
             let columns = lines.len().div_ceil(max_rows);
             let rows = lines.len().div_ceil(columns);
             let card = Rect::new(
@@ -494,7 +495,8 @@ impl WindowView<'_> {
         }
         for slot in slots {
             *next_group += 1;
-            let text = format!("`{}", slot.id);
+            let mut text = OverlayText::from('`');
+            text.push_str(slot.id.format_into(&mut Default::default()));
             let width = (style.font_size * 0.75 * text.len() as f64 + style.padding_x * 2.0)
                 .max(38.0)
                 * scale;
@@ -522,8 +524,9 @@ impl WindowView<'_> {
                     continue;
                 };
                 *next_group += 1;
-                let width = (style.font_size * 0.75 * (group.id.0.to_string().len() + 1) as f64
-                    + style.padding_x * 2.0)
+                let mut text = OverlayText::from('~');
+                text.push_str(group.id.0.format_into(&mut Default::default()));
+                let width = (style.font_size * 0.75 * text.len() as f64 + style.padding_x * 2.0)
                     .max(38.0)
                     * scale;
                 let rect = Rect::new(
@@ -533,13 +536,9 @@ impl WindowView<'_> {
                     (style.font_size * 1.4 + style.padding_y * 2.0).max(44.0) * scale,
                 );
                 scene.push_label(
-                    OverlayLabel::new(
-                        format!("~{}", group.id.0),
-                        logical(rect, scale),
-                        style.clone(),
-                    )
-                    .with_z_index(25)
-                    .with_placement(*next_group, Role::Standalone),
+                    OverlayLabel::new(text, logical(rect, scale), style.clone())
+                        .with_z_index(25)
+                        .with_placement(*next_group, Role::Standalone),
                 );
             }
         }

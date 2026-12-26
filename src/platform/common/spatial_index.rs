@@ -21,9 +21,9 @@ pub(crate) struct NativeTargetDeduper {
     // The first rectangle lives with its name/role. Only additional rectangles
     // need grid storage, so unique captions never allocate a spatial bucket.
     rects: Vec<Rect>,
-    cells: HashMap<(usize, i32, i32), SmallVec<[usize; 2]>>,
+    cells: HashMap<(usize, i32, i32), SmallVec<usize, 2>>,
     semantics: Vec<(smol_str::SmolStr, SemanticRole, Rect)>,
-    semantic_buckets: HashMap<u64, SmallVec<[usize; 2]>>,
+    semantic_buckets: HashMap<u64, SmallVec<usize, 2>>,
 }
 
 impl NativeTargetDeduper {
@@ -116,8 +116,8 @@ pub(crate) struct SpatialIndex {
     cell_size: f64,
     padding: f64,
     minimum_side: f64,
-    cells: FxHashMap<(i32, i32), SmallVec<[u32; 4]>>,
-    oversize: SmallVec<[u32; 16]>,
+    cells: FxHashMap<(i32, i32), SmallVec<u32, 4>>,
+    oversize: SmallVec<u32, 16>,
     rects: Vec<Rect>,
     marks: Vec<u32>,
     query_generation: u32,
@@ -508,7 +508,7 @@ impl TargetIndex {
         let candidate_text = candidate.role == SemanticRole::StaticText;
         let evidence = &self.evidence;
         let captions = &self.captions;
-        let mut suppressed = SmallVec::<[usize; 8]>::new();
+        let mut suppressed = SmallVec::<usize, 8>::new();
         let blocked = self.spatial.any_match(rect, |index, a, b| {
             let old = evidence[index];
             if !old.active || !evidence_matches(a, old, b, candidate, threshold) {
@@ -992,7 +992,7 @@ mod tests {
         ]);
         deduper
             .semantic_buckets
-            .insert(hash, smallvec::smallvec![0, 1]);
+            .insert(hash, SmallVec::inline([0, 1]));
 
         assert!(deduper.insert(&candidate));
         assert!(!deduper.insert(&candidate));
@@ -1042,7 +1042,7 @@ mod tests {
         const BUCKETS: usize = 100;
 
         fn fill_inline() {
-            let mut cells: HashMap<usize, SmallVec<[usize; 2]>> = HashMap::new();
+            let mut cells: HashMap<usize, SmallVec<usize, 2>> = HashMap::new();
             for index in 0..BUCKETS {
                 cells.entry(index).or_default().push(index);
             }

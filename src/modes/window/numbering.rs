@@ -1,5 +1,6 @@
 //! Number parsing with deadlines only for prefixes of multiple live labels.
 use smallvec::SmallVec;
+use smol_str::SmolStr;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -9,13 +10,14 @@ struct Prefix {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct NumberIndex(BTreeMap<String, Prefix>);
+pub(super) struct NumberIndex(BTreeMap<SmolStr, Prefix>);
 
 impl NumberIndex {
     pub fn new(values: impl IntoIterator<Item = u32>) -> Self {
         let mut index = Self::default();
         for value in values {
-            let label = value.to_string();
+            let mut digits = std::fmt::NumBuffer::default();
+            let label = value.format_into(&mut digits);
             for length in 1..=label.len() {
                 let prefix = index.0.entry(label[..length].into()).or_default();
                 if length == label.len() {
@@ -62,11 +64,11 @@ impl NumberInput {
 
     pub fn finish(&mut self, windows: &NumberIndex, slots: &NumberIndex) -> Option<(bool, u32)> {
         let index = if self.slot { slots } else { windows };
-        let result = index
-            .0
-            .get(&self.prefix)
-            .and_then(|p| p.exact)
-            .map(|n| (self.slot, n));
+        self.complete(index.0.get(self.prefix.as_str()).and_then(|p| p.exact))
+    }
+
+    fn complete(&mut self, exact: Option<u32>) -> Option<(bool, u32)> {
+        let result = exact.map(|n| (self.slot, n));
         self.prefix.clear();
         self.slot = false;
         result
@@ -99,23 +101,24 @@ impl NumberInput {
         digit: char,
         windows: &NumberIndex,
         slots: &NumberIndex,
-    ) -> SmallVec<[(bool, u32); 2]> {
+    ) -> SmallVec<(bool, u32), 2> {
         let mut completed = SmallVec::new();
         let index = if self.slot { slots } else { windows };
         let had_prefix = !self.prefix.is_empty();
         self.prefix.push(digit);
-        if !index.0.contains_key(&self.prefix) && had_prefix {
+        let mut matched = index.0.get(self.prefix.as_str());
+        if matched.is_none() && had_prefix {
             self.prefix.pop();
             if let Some(value) = self.finish(windows, slots) {
                 completed.push(value);
             }
             self.prefix.push(digit);
+            matched = windows.0.get(self.prefix.as_str());
         }
         self.update_display();
-        let index = if self.slot { slots } else { windows };
-        match index.0.get(&self.prefix) {
+        match matched {
             Some(prefix) if !prefix.longer => {
-                if let Some(value) = self.finish(windows, slots) {
+                if let Some(value) = self.complete(prefix.exact) {
                     completed.push(value);
                 }
             }
@@ -129,7 +132,7 @@ impl NumberInput {
 
     pub fn needs_timer(&self, windows: &NumberIndex, slots: &NumberIndex) -> bool {
         let index = if self.slot { slots } else { windows };
-        index.0.get(&self.prefix).is_some_and(|p| p.longer)
+        index.0.get(self.prefix.as_str()).is_some_and(|p| p.longer)
     }
 }
 
@@ -145,7 +148,7 @@ mod tests {
             for digit in 1..=9.min(count) {
                 let mut input = NumberInput::default();
                 let completed = input.digit(char::from_digit(digit, 10).unwrap(), &index, &empty);
-                let ambiguous = (10..=count).any(|n| n.to_string().starts_with(&digit.to_string()));
+                let ambiguous = digit * 10 <= count;
                 assert_eq!(
                     input.needs_timer(&index, &empty),
                     ambiguous,
@@ -162,32 +165,29 @@ mod tests {
     }
 
     #[test]
-    fn large_numbers_do_not_emit_intermediate_windows_or_swaps() {
-        let windows = NumberIndex::new(1..=23);
-        let slots = NumberIndex::new(1..=12);
+    fn window_and_slot_numbers_resolve_only_live_prefixes() {
+        let windows = NumberIndex::new([1, 2, 3, 12, 20]);
+        let slots = NumberIndex::new([1, 2, 12, 20]);
         let mut input = NumberInput::default();
-        assert!(input.digit('1', &windows, &slots).is_empty());
-        assert_eq!(input.digit('2', &windows, &slots).as_slice(), [(false, 12)]);
-        assert!(!input.pending());
-        input.slot = true;
-        assert!(input.digit('1', &windows, &slots).is_empty());
-        assert_eq!(input.digit('2', &windows, &slots).as_slice(), [(true, 12)]);
-        assert!(input.digit('1', &windows, &slots).is_empty());
-        assert_eq!(input.finish(&windows, &slots), Some((false, 1)));
-        assert!(input.digit('2', &windows, &slots).is_empty());
-        assert_eq!(input.finish(&windows, &slots), Some((false, 2)));
-    }
+        assert_eq!(input.digit('3', &windows, &slots).as_slice(), [(false, 3)]);
+        for slot in [false, true] {
+            if slot {
+                input.begin_slot();
+            }
+            assert!(input.digit('1', &windows, &slots).is_empty());
+            assert_eq!(input.digit('2', &windows, &slots).as_slice(), [(slot, 12)]);
+            assert!(!input.pending());
 
-    #[test]
-    fn gaps_and_closed_windows_are_not_prefixes() {
-        let windows = NumberIndex::new([1, 2, 3, 20]);
-        let slots = NumberIndex::default();
-        let mut input = NumberInput::default();
-        assert_eq!(input.digit('1', &windows, &slots).as_slice(), [(false, 1)]);
-        assert!(input.digit('2', &windows, &slots).is_empty());
-        assert_eq!(
-            input.digit('3', &windows, &slots).as_slice(),
-            [(false, 2), (false, 3)]
-        );
+            // A missing second digit completes the prefix and starts a window number.
+            if slot {
+                input.begin_slot();
+            }
+            assert!(input.digit('2', &windows, &slots).is_empty());
+            assert_eq!(
+                input.digit('3', &windows, &slots).as_slice(),
+                [(slot, 2), (false, 3)]
+            );
+            assert_eq!(input.display, "3");
+        }
     }
 }

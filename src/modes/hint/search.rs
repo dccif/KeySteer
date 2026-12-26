@@ -5,7 +5,7 @@ use pinyin::ToPinyin;
 /// Reused query spans: no per-term String and no repeated scan for identical
 /// terms. Sort only spans, then restore first-occurrence order for copying.
 #[derive(Default)]
-pub(in crate::modes) struct SearchTerms(smallvec::SmallVec<[std::ops::Range<usize>; 8]>);
+pub(in crate::modes) struct SearchTerms(smallvec::SmallVec<std::ops::Range<usize>, 8>);
 
 impl SearchTerms {
     pub(in crate::modes) fn prepare(&mut self, query: &str) {

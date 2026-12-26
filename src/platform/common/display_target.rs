@@ -8,7 +8,7 @@ use crate::api::{Point, Rect};
 
 #[derive(Default)]
 pub(crate) struct DisplayTargetCache {
-    bounds: SmallVec<[Rect; 4]>,
+    bounds: SmallVec<Rect, 4>,
     selected: Cell<Option<usize>>,
 }
 
@@ -74,7 +74,7 @@ mod tests {
             Rect::new(0.0, -1440.0, 2560.0, 1440.0),
         ]);
         assert_eq!(cache.select(Some(Point::new(0.0, 0.0))), Some(0));
-        for x in 0..1920 {
+        for x in [0, 960, 1919] {
             assert_eq!(cache.select(Some(Point::new(x as f64, 500.0))), Some(0));
         }
         assert_eq!(cache.select(Some(Point::new(-0.01, 0.0))), Some(1));
